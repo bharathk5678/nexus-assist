@@ -1,0 +1,88 @@
+[
+  {
+    "name": "[Nexus Assist] p95 latency above 8 seconds",
+    "type": "query alert",
+    "query": "avg(last_5m):avg:nexus.request.latency.95percentile{service:nexus-assist} > 8",
+    "message": "{{#is_alert}}p95 /ask latency is above 8s. Check the slowest node on the dashboard, then the trace in Phoenix.{{/is_alert}}\n{{#is_recovery}}Latency is back under 8s.{{/is_recovery}}\n\nNotify: add your team's @handle here.",
+    "tags": [
+      "service:nexus-assist",
+      "managed-by:repo"
+    ],
+    "options": {
+      "thresholds": {
+        "critical": 8,
+        "warning": 6
+      },
+      "notify_no_data": false,
+      "require_full_window": false,
+      "include_tags": true,
+      "evaluation_delay": 60,
+      "notify_by": []
+    }
+  },
+  {
+    "name": "[Nexus Assist] escalation rate above 30%",
+    "type": "query alert",
+    "query": "sum(last_30m):sum:nexus.escalations{service:nexus-assist}.as_count() / sum:nexus.routed{service:nexus-assist,tier:small}.as_count() > 0.3",
+    "message": "{{#is_alert}}More than 30% of small-routed requests failed the quality gate and went to the strong model. Cost is rising and the small model or retrieval may have regressed. Run `make eval`.{{/is_alert}}\n{{#is_recovery}}Escalation rate is back under 30%.{{/is_recovery}}\n\nNotify: add your team's @handle here.",
+    "tags": [
+      "service:nexus-assist",
+      "managed-by:repo"
+    ],
+    "options": {
+      "thresholds": {
+        "critical": 0.3,
+        "warning": 0.2
+      },
+      "notify_no_data": false,
+      "require_full_window": false,
+      "include_tags": true,
+      "evaluation_delay": 60,
+      "notify_by": []
+    }
+  },
+  {
+    "name": "[Nexus Assist] error rate above 2%",
+    "type": "query alert",
+    "query": "sum(last_15m):(sum:nexus.requests{service:nexus-assist,kind:degraded}.as_count() + sum:nexus.requests{service:nexus-assist,kind:error}.as_count() + sum:nexus.requests{service:nexus-assist,kind:internal_error}.as_count()) / sum:nexus.requests{service:nexus-assist}.as_count() > 0.02",
+    "message": "{{#is_alert}}More than 2% of /ask requests ended degraded, in error, or as a 500. See nexus.errors by type on the dashboard.{{/is_alert}}\n{{#is_recovery}}Error rate is back under 2%.{{/is_recovery}}\n\nNotify: add your team's @handle here.",
+    "tags": [
+      "service:nexus-assist",
+      "managed-by:repo"
+    ],
+    "options": {
+      "thresholds": {
+        "critical": 0.02,
+        "warning": 0.01
+      },
+      "notify_no_data": false,
+      "require_full_window": false,
+      "include_tags": true,
+      "evaluation_delay": 60,
+      "notify_by": []
+    }
+  },
+  {
+    "name": "[Nexus Assist] circuit breaker open",
+    "type": "query alert",
+    "query": "max(last_5m):max:nexus.circuit_breaker.state{service:nexus-assist} by {dependency} > 1",
+    "message": "{{#is_alert}}The circuit breaker for {{dependency.name}} is open: calls to it are being skipped and answers fall back to the backup model or degrade.{{/is_alert}}\n{{#is_recovery}}The breaker for {{dependency.name}} has closed.{{/is_recovery}}\n\nNotify: add your team's @handle here.",
+    "tags": [
+      "service:nexus-assist",
+      "managed-by:repo"
+    ],
+    "options": {
+      "thresholds": {
+        "critical": 1,
+        "warning": 1
+      },
+      "notify_no_data": false,
+      "require_full_window": false,
+      "include_tags": true,
+      "evaluation_delay": 60,
+      "notify_by": [
+        "dependency"
+      ]
+    }
+  }
+]

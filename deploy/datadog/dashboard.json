@@ -1,0 +1,373 @@
+{
+  "title": "Nexus Assist: service health, errors and cost",
+  "description": "Custom metrics sent over DogStatsD. Rates are computed here from counts, so they stay correct across instances. LLM traces and retrieval inspection live in Phoenix.",
+  "layout_type": "ordered",
+  "reflow_type": "auto",
+  "template_variables": [
+    {
+      "name": "env",
+      "prefix": "env",
+      "default": "*"
+    }
+  ],
+  "widgets": [
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "p95 request latency (seconds)",
+        "show_legend": true,
+        "requests": [
+          {
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "p95",
+                "query": "avg:nexus.request.latency.95percentile{$env,service:nexus-assist}"
+              }
+            ],
+            "response_format": "timeseries",
+            "display_type": "line",
+            "formulas": [
+              {
+                "formula": "p95"
+              }
+            ]
+          }
+        ],
+        "markers": [
+          {
+            "label": "alert: 8s",
+            "value": "y = 8",
+            "display_type": "error dashed"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Cache hit rate",
+        "show_legend": true,
+        "requests": [
+          {
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "hit",
+                "query": "sum:nexus.cache.lookups{$env,service:nexus-assist,result:hit}.as_count()"
+              },
+              {
+                "data_source": "metrics",
+                "name": "miss",
+                "query": "sum:nexus.cache.lookups{$env,service:nexus-assist,result:miss}.as_count()"
+              }
+            ],
+            "response_format": "timeseries",
+            "display_type": "line",
+            "formulas": [
+              {
+                "formula": "hit / (hit + miss) * 100"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Escalation rate, small to strong (%)",
+        "show_legend": true,
+        "requests": [
+          {
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "esc",
+                "query": "sum:nexus.escalations{$env,service:nexus-assist}.as_count()"
+              },
+              {
+                "data_source": "metrics",
+                "name": "small",
+                "query": "sum:nexus.routed{$env,service:nexus-assist,tier:small}.as_count()"
+              }
+            ],
+            "response_format": "timeseries",
+            "display_type": "line",
+            "formulas": [
+              {
+                "formula": "esc / small * 100"
+              }
+            ]
+          }
+        ],
+        "markers": [
+          {
+            "label": "alert: 30%",
+            "value": "y = 30",
+            "display_type": "error dashed"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Small-model resolve rate (%)",
+        "show_legend": true,
+        "requests": [
+          {
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "done",
+                "query": "sum:nexus.small_resolved{$env,service:nexus-assist}.as_count()"
+              },
+              {
+                "data_source": "metrics",
+                "name": "small",
+                "query": "sum:nexus.routed{$env,service:nexus-assist,tier:small}.as_count()"
+              }
+            ],
+            "response_format": "timeseries",
+            "display_type": "line",
+            "formulas": [
+              {
+                "formula": "done / small * 100"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Error rate (%): degraded, error, internal error",
+        "show_legend": true,
+        "requests": [
+          {
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "degraded",
+                "query": "sum:nexus.requests{$env,service:nexus-assist,kind:degraded}.as_count()"
+              },
+              {
+                "data_source": "metrics",
+                "name": "error",
+                "query": "sum:nexus.requests{$env,service:nexus-assist,kind:error}.as_count()"
+              },
+              {
+                "data_source": "metrics",
+                "name": "internal",
+                "query": "sum:nexus.requests{$env,service:nexus-assist,kind:internal_error}.as_count()"
+              },
+              {
+                "data_source": "metrics",
+                "name": "total",
+                "query": "sum:nexus.requests{$env,service:nexus-assist}.as_count()"
+              }
+            ],
+            "response_format": "timeseries",
+            "display_type": "line",
+            "formulas": [
+              {
+                "formula": "(degraded + error + internal) / total * 100"
+              }
+            ]
+          }
+        ],
+        "markers": [
+          {
+            "label": "alert: 2%",
+            "value": "y = 2",
+            "display_type": "error dashed"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Requests by outcome",
+        "show_legend": true,
+        "requests": [
+          {
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "n",
+                "query": "sum:nexus.requests{$env,service:nexus-assist} by {kind}.as_count()"
+              }
+            ],
+            "response_format": "timeseries",
+            "display_type": "bars",
+            "formulas": [
+              {
+                "formula": "n"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Errors and degraded outcomes by type",
+        "show_legend": true,
+        "requests": [
+          {
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "n",
+                "query": "sum:nexus.errors{$env,service:nexus-assist} by {type}.as_count()"
+              }
+            ],
+            "response_format": "timeseries",
+            "display_type": "bars",
+            "formulas": [
+              {
+                "formula": "n"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Estimated tokens by direction and tier",
+        "show_legend": true,
+        "requests": [
+          {
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "n",
+                "query": "sum:nexus.tokens{$env,service:nexus-assist} by {direction,tier}.as_count()"
+              }
+            ],
+            "response_format": "timeseries",
+            "display_type": "bars",
+            "formulas": [
+              {
+                "formula": "n"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Estimated cost (USD) by tier",
+        "show_legend": true,
+        "requests": [
+          {
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "n",
+                "query": "sum:nexus.cost.estimate_usd{$env,service:nexus-assist} by {tier}.as_count()"
+              }
+            ],
+            "response_format": "timeseries",
+            "display_type": "bars",
+            "formulas": [
+              {
+                "formula": "n"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "p95 latency by pipeline node (seconds)",
+        "show_legend": true,
+        "requests": [
+          {
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "n",
+                "query": "avg:nexus.node.latency.95percentile{$env,service:nexus-assist} by {node}"
+              }
+            ],
+            "response_format": "timeseries",
+            "display_type": "line",
+            "formulas": [
+              {
+                "formula": "n"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Circuit breaker state (0 closed, 1 half-open, 2 open)",
+        "show_legend": true,
+        "requests": [
+          {
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "n",
+                "query": "max:nexus.circuit_breaker.state{$env,service:nexus-assist} by {dependency}"
+              }
+            ],
+            "response_format": "timeseries",
+            "display_type": "line",
+            "formulas": [
+              {
+                "formula": "n"
+              }
+            ]
+          }
+        ],
+        "markers": [
+          {
+            "label": "open",
+            "value": "y = 2",
+            "display_type": "error dashed"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Refusals for lack of evidence",
+        "show_legend": true,
+        "requests": [
+          {
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "n",
+                "query": "sum:nexus.no_evidence{$env,service:nexus-assist}.as_count()"
+              }
+            ],
+            "response_format": "timeseries",
+            "display_type": "bars",
+            "formulas": [
+              {
+                "formula": "n"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

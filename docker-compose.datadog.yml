@@ -1,0 +1,36 @@
+# Datadog Agent with OTLP trace ingest and DogStatsD, for the Datadog backend.
+#
+#   export DD_API_KEY=...            # from your Datadog org; never commit it or put it in .env.example
+#   export DD_SITE=datadoghq.com     # or datadoghq.eu, us3.datadoghq.com, us5.datadoghq.com, ...
+#   docker compose -f docker-compose.datadog.yml up -d        (or: make datadog)
+#   NEXUS_DATADOG_ENABLED=true make run
+#
+# Both values come from your shell environment only. Compose refuses to start without a key.
+# Ports are bound to localhost: OTLP/HTTP 4318, OTLP/gRPC 4317, DogStatsD 8125/udp.
+# The Docker socket and host /proc are deliberately not mounted: this agent only receives what
+# the app sends (traces and custom metrics), it does not inspect the machine.
+services:
+  datadog-agent:
+    image: gcr.io/datadoghq/agent:7
+    container_name: nexus-datadog-agent
+    environment:
+      DD_API_KEY: ${DD_API_KEY:?set DD_API_KEY in your shell (never commit it)}
+      DD_SITE: ${DD_SITE:-datadoghq.com}
+      DD_HOSTNAME: ${DD_HOSTNAME:-nexus-local}
+      DD_ENV: ${DD_ENV:-dev}
+      DD_APM_ENABLED: "true"
+      DD_OTLP_CONFIG_RECEIVER_PROTOCOLS_HTTP_ENDPOINT: 0.0.0.0:4318
+      DD_OTLP_CONFIG_RECEIVER_PROTOCOLS_GRPC_ENDPOINT: 0.0.0.0:4317
+      DD_DOGSTATSD_NON_LOCAL_TRAFFIC: "true"
+      DD_LOGS_ENABLED: "false"
+      DD_PROCESS_AGENT_ENABLED: "false"
+    ports:
+      - "127.0.0.1:4318:4318"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:8125:8125/udp"
+    healthcheck:
+      test: ["CMD", "agent", "health"]
+      interval: 15s
+      timeout: 10s
+      retries: 6
+      start_period: 30s
