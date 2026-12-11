@@ -1,4 +1,4 @@
-"""Embedders: a deterministic local hashing embedder (default) and an optional real model."""
+"""Embedders: a deterministic local hashing embedder (default) and OpenAI embeddings."""
 
 import hashlib
 import math
@@ -26,21 +26,6 @@ class HashingEmbedder:
             vec[n % self.dim] += 1.0 if (n >> 63) & 1 else -1.0
         norm = math.sqrt(sum(x * x for x in vec))
         return [x / norm for x in vec] if norm else vec
-
-
-class SentenceTransformerEmbedder:
-    """BAAI/bge-small-en-v1.5 via sentence-transformers. Install with `pip install -e ".[bge]"`."""
-
-    def __init__(self, model_name: str = "BAAI/bge-small-en-v1.5") -> None:
-        try:
-            from sentence_transformers import SentenceTransformer
-        except ImportError as exc:
-            raise RuntimeError('sentence-transformers missing: pip install -e ".[bge]"') from exc
-        self._model = SentenceTransformer(model_name)
-        self.dim = int(self._model.get_sentence_embedding_dimension())
-
-    def embed(self, texts: Sequence[str]) -> list[Vector]:
-        return self._model.encode(list(texts), normalize_embeddings=True).tolist()
 
 
 class EmbeddingError(RuntimeError):
@@ -107,8 +92,6 @@ def _unit(vec: list[float]) -> Vector:
 def make_embedder(
     backend: str, *, model: str = "text-embedding-3-small", dimensions: int | None = None
 ) -> Embedder:
-    if backend == "bge":
-        return SentenceTransformerEmbedder()
     if backend == "openai":
         return OpenAIEmbedder(model=model, dimensions=dimensions)
     return HashingEmbedder(dim=256)

@@ -31,7 +31,6 @@ dev = [
     "ruff>=0.5",
 ]
 redis = ["redis>=5.0"]
-bge = ["sentence-transformers>=3.0"]
 tiktoken = ["tiktoken>=0.7"]
 anthropic = ["anthropic>=0.40"]
 openai = ["openai>=1.40"]

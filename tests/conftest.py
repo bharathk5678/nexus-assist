@@ -1,3 +1,4 @@
+import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -16,6 +17,16 @@ from nexus.ingestion.pipeline import Components, build_components
 from nexus.settings import Settings
 
 DATA = Path(__file__).resolve().parents[1] / "data"
+
+# Tests must not depend on a developer's .env or shell: no env file, no NEXUS_* overrides.
+Settings.model_config["env_file"] = None
+
+
+@pytest.fixture(autouse=True)
+def _hermetic_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in list(os.environ):
+        if name.startswith("NEXUS_"):
+            monkeypatch.delenv(name)
 
 
 def make_job(path: Path) -> Job:

@@ -50,20 +50,5 @@ class LexicalOverlapReranker:
         return scores
 
 
-class BgeReranker:
-    """BAAI/bge-reranker-base cross-encoder. Install with `pip install -e ".[bge]"`."""
-
-    def __init__(self, model_name: str = "BAAI/bge-reranker-base") -> None:
-        try:
-            from sentence_transformers import CrossEncoder
-        except ImportError as exc:
-            raise RuntimeError('sentence-transformers missing: pip install -e ".[bge]"') from exc
-        self._model = CrossEncoder(model_name)
-
-    def score(self, question: str, chunks: Sequence[Chunk]) -> list[float]:
-        pairs = [(question, f"{c.doc_id} {c.text}") for c in chunks]
-        return [float(s) for s in self._model.predict(pairs)]
-
-
 def make_reranker(backend: str) -> Reranker:
-    return BgeReranker() if backend == "bge" else LexicalOverlapReranker()
+    return LexicalOverlapReranker()

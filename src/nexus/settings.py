@@ -10,8 +10,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from nexus.gateway.principal import Principal
 
 # Evidence floor by reranker: the middle of the gap between the lowest answerable score and the
-# highest out-of-reach score on the golden set (lexical is a thin gap; bge is wide).
-EVIDENCE_FLOOR = {"lexical": 0.33, "bge": 0.10}
+# highest out-of-reach score on the golden set (a thin gap: retune if the reranker changes).
+EVIDENCE_FLOOR = {"lexical": 0.33}
 
 
 class Settings(BaseSettings):
@@ -34,7 +34,9 @@ class Settings(BaseSettings):
     queue_backend: str = "memory"
 
     # Ingestion
-    embedder_backend: Literal["hashing", "bge", "openai"] = "hashing"  # extras: .[bge] / .[openai]
+    embedder_backend: Literal["hashing", "openai"] = (
+        "hashing"  # openai needs: pip install -e ".[openai]"
+    )
     openai_embedding_model: str = "text-embedding-3-small"
     openai_embedding_dimensions: int | None = Field(default=None, ge=64)  # None: model default
     ingest_max_attempts: int = Field(default=3, ge=1)
@@ -46,7 +48,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379"
 
     # Retrieval
-    reranker_backend: Literal["lexical", "bge"] = "lexical"  # bge needs: pip install -e ".[bge]"
+    reranker_backend: Literal["lexical"] = "lexical"
     retrieval_candidates: int = Field(default=20, ge=1)
     retrieval_top_k: int = Field(default=5, ge=1)
 
@@ -72,8 +74,8 @@ class Settings(BaseSettings):
     route_default: Literal["small", "strong"] = "small"
     # Below this top rerank score nothing retrieved is relevant enough to answer from, so the
     # question is refused ("not found") before any model runs. 0 disables the check. Unset, it
-    # follows the reranker (EVIDENCE_FLOOR below). Measured on the golden set: lexical, answers
-    # >= 0.35 and out-of-reach asks <= 0.31; bge, answers >= 0.20 and out-of-reach asks <= 0.03.
+    # follows the reranker (EVIDENCE_FLOOR above). Measured on the golden set with the lexical
+    # reranker: answers >= 0.35 and out-of-reach asks <= 0.31.
     # Retune it if you change the reranker.
     evidence_min_score: float | None = Field(default=None, ge=0, le=1)  # None: per-reranker default
 
