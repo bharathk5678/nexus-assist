@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+*.egg-info/
+.claude/settings.local.json
+reports/*
+!reports/.gitkeep
+.venv-phoenix/

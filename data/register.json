@@ -1,0 +1,46 @@
+{
+  "documents": [
+    {
+      "doc_id": "AL-210",
+      "version": 1,
+      "clause_count": 9,
+      "path": "policies/AL-210.md"
+    },
+    {
+      "doc_id": "AL-225",
+      "version": 1,
+      "clause_count": 7,
+      "path": "policies/AL-225.md"
+    },
+    {
+      "doc_id": "CM-320",
+      "version": 1,
+      "clause_count": 8,
+      "path": "policies/CM-320.md"
+    },
+    {
+      "doc_id": "HL-101",
+      "version": 1,
+      "clause_count": 10,
+      "path": "policies/HL-101.md"
+    },
+    {
+      "doc_id": "HL-118",
+      "version": 1,
+      "clause_count": 9,
+      "path": "policies/HL-118.md"
+    },
+    {
+      "doc_id": "HL-204",
+      "version": 1,
+      "clause_count": 9,
+      "path": "policies/HL-204.md"
+    },
+    {
+      "doc_id": "HL-101",
+      "version": 2,
+      "clause_count": 10,
+      "path": "policies_v2/HL-101.md"
+    }
+  ]
+}

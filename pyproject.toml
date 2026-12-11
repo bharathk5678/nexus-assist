@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nexus-assist"
+version = "0.1.0"
+description = "RAG question answering for bank loan officers (invented data only)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.6",
+    "pydantic-settings>=2.2",
+    "opentelemetry-api>=1.25",
+    "rank-bm25>=0.2.2",
+    "fastapi>=0.165",
+    "uvicorn>=0.29",
+    "langgraph>=0.2",
+    "prometheus-client>=0.20",
+    "openinference-semantic-conventions>=0.1.9",
+    "opentelemetry-sdk>=1.25",
+    "opentelemetry-exporter-otlp-proto-http>=1.25",
+]
+
+[project.optional-dependencies]
+dev = [
+    "httpx>=0.27",
+    "redis>=5.0",
+    "pytest>=8.0",
+    "anthropic>=0.40",
+    "ruff>=0.5",
+]
+redis = ["redis>=5.0"]
+bge = ["sentence-transformers>=3.0"]
+tiktoken = ["tiktoken>=0.7"]
+anthropic = ["anthropic>=0.40"]
+openai = ["openai>=1.40"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

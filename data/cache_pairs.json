@@ -1,0 +1,21 @@
+{
+  "near_misses": [
+    {"a": "What is the minimum credit score for a conforming mortgage?", "b": "What is the minimum credit score for a government-insured FHA mortgage?", "why": "conforming vs FHA"},
+    {"a": "What is the maximum term for a new vehicle loan?", "b": "What is the maximum term for a used vehicle loan?", "why": "new vs used"},
+    {"a": "What is the minimum down payment on a conforming purchase loan?", "b": "What is the minimum down payment on a jumbo purchase loan?", "why": "conforming vs jumbo"},
+    {"a": "What is the origination fee on a new vehicle loan?", "b": "What is the origination fee on a commercial vehicle loan?", "why": "new vs commercial"},
+    {"a": "How long is the standard rate lock on a purchase loan?", "b": "How long is the standard rate lock on a refinance loan?", "why": "purchase vs refinance"},
+    {"a": "What is the appraisal fee for a single-family home?", "b": "What is the appraisal fee for a condominium unit?", "why": "property type"},
+    {"a": "What is the maximum debt-to-income ratio for a conforming loan?", "b": "What is the maximum debt-to-income ratio for a jumbo loan?", "why": "conforming vs jumbo"},
+    {"a": "When is a fair lending review triggered by the approval-rate gap?", "b": "When is a pricing review triggered by the APR gap?", "why": "approval vs pricing trigger"},
+    {"a": "Above what loan amount is senior underwriter sign-off required on a mortgage?", "b": "Above what loan amount is senior underwriter sign-off required on a home equity line?", "why": "mortgage vs HELOC"},
+    {"a": "How quickly must an underwriting decision be issued on a conforming loan?", "b": "How quickly must an underwriting decision be issued on a jumbo loan?", "why": "conforming vs jumbo"}
+  ],
+  "paraphrases": [
+    {"a": "What is the minimum credit score required for a conforming mortgage loan?", "b": "What is the minimum credit score required for a conforming mortgage?"},
+    {"a": "What is the maximum term for a new vehicle loan?", "b": "What's the maximum term on a new vehicle loan?"},
+    {"a": "How long is the standard mortgage rate lock?", "b": "How long is the standard rate lock on a mortgage?"},
+    {"a": "What is the appraisal fee for a single-family primary residence?", "b": "What is the appraisal fee on a single-family primary residence?"},
+    {"a": "Is there a mileage cap for financing a used vehicle?", "b": "Is there a mileage cap on financing a used vehicle?"}
+  ]
+}

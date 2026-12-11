@@ -1,0 +1,13 @@
+# Redis Stack (RediSearch vector search) for the optional Redis semantic cache.
+#   docker compose up -d redis
+#   NEXUS_CACHE_BACKEND=redis NEXUS_REDIS_URL=redis://localhost:6379 make ingest
+services:
+  redis:
+    image: redis/redis-stack-server:latest
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
