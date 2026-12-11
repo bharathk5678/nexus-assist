@@ -1,10 +1,13 @@
 """Rerankers read the question and a chunk together and return one relevance score per chunk."""
 
+import json
+import re
 from collections.abc import Sequence
 from typing import Protocol
 
 from nexus.ingestion.models import Chunk
 from nexus.ingestion.text import tokenize
+from nexus.models.interface import LLM, ModelError
 
 _STOP = frozenset(
     {
@@ -50,5 +53,59 @@ class LexicalOverlapReranker:
         return scores
 
 
-def make_reranker(backend: str) -> Reranker:
+RERANK_SYSTEM = (
+    "You judge which policy clauses directly answer a question. Score every clause from 0 to 10: "
+    "10 states the answer, 5 is related but does not give the answer, 0 is unrelated. "
+    'Reply with JSON only, a list like [{"id": 1, "score": 7}, ...] covering every id.'
+)
+
+
+class LLMReranker:
+    """One model call scores all candidates together; scores are 0-10 divided by 10.
+
+    Cheaper than one call per clause, and the model sees the competing clauses side by side,
+    which is what the lexical scorer cannot do. If the call or the reply fails, the fallback
+    (lexical) scores are used so a model outage never takes retrieval down.
+    """
+
+    def __init__(self, llm: LLM, fallback: Reranker | None = None) -> None:
+        self._llm = llm
+        self._fallback = fallback or LexicalOverlapReranker()
+        self.fallbacks = 0  # how many times the fallback was used, for tests and logs
+
+    def score(self, question: str, chunks: Sequence[Chunk]) -> list[float]:
+        if not chunks:
+            return []
+        listing = "\n".join(
+            f"{i}. [{c.doc_id} {c.clause_no}] {c.text}" for i, c in enumerate(chunks, 1)
+        )
+        user = f"Question: {question}\n\nClauses:\n{listing}"
+        try:
+            reply = self._llm.generate(RERANK_SYSTEM, user, 30 * len(chunks) + 50).text
+            return _parse_scores(reply, len(chunks))
+        except (ModelError, ValueError):
+            self.fallbacks += 1
+            return self._fallback.score(question, chunks)
+
+
+def _parse_scores(reply: str, n: int) -> list[float]:
+    """Take the first JSON list in the reply whose items are {"id", "score"} objects."""
+    decoder = json.JSONDecoder()
+    for match in re.finditer(r"\[", reply):
+        try:
+            rows, _ = decoder.raw_decode(reply[match.start() :])
+            by_id = {int(r["id"]): float(r["score"]) for r in rows}
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+            continue  # not the list we want, e.g. a "[HL-101 2.2]" citation in prose
+        if set(by_id) != set(range(1, n + 1)):
+            raise ValueError("reranker reply does not cover every clause")
+        return [min(max(by_id[i], 0.0), 10.0) / 10 for i in range(1, n + 1)]
+    raise ValueError("no score list in reranker reply")
+
+
+def make_reranker(backend: str, llm: LLM | None = None) -> Reranker:
+    if backend == "llm":
+        if llm is None:
+            raise ValueError("NEXUS_RERANKER_BACKEND=llm needs a model")
+        return LLMReranker(llm)
     return LexicalOverlapReranker()

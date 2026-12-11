@@ -46,12 +46,13 @@ def build_orchestrator(
         parts = build_components(settings)
         ingest_corpus(settings, parts)
     embedder = parts.worker.embedder
+    models = models or make_models(settings)
     retriever = HybridRetriever(
         embedder=embedder,
         vectors=parts.vectors,
         keywords=parts.keywords,
         docs=parts.docs,
-        reranker=make_reranker(settings.reranker_backend),
+        reranker=make_reranker(settings.reranker_backend, models.small),
         candidates=settings.retrieval_candidates,
         top_k=settings.retrieval_top_k,
     )
@@ -63,7 +64,7 @@ def build_orchestrator(
             retriever=retriever,
             assembler=ContextAssembler.from_settings(settings),
             router=RuleRouter.from_settings(settings),
-            models=models or make_models(settings),
+            models=models,
             gate=gate or FaithfulnessGate(),
             pii_action=settings.pii_action,
             metrics=metrics or Metrics(stats=make_stats_client(settings)),

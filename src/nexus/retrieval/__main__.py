@@ -6,6 +6,7 @@ from collections import defaultdict
 
 from nexus.ingestion.detect import detect_changes
 from nexus.ingestion.pipeline import build_components
+from nexus.models import make_models
 from nexus.retrieval.reranker import make_reranker
 from nexus.retrieval.retriever import HybridRetriever
 from nexus.settings import get_settings
@@ -26,7 +27,7 @@ def main() -> int:
         vectors=parts.vectors,
         keywords=parts.keywords,
         docs=parts.docs,
-        reranker=make_reranker(settings.reranker_backend),
+        reranker=make_reranker(settings.reranker_backend, make_models(settings).small),
         candidates=settings.retrieval_candidates,
         top_k=settings.retrieval_top_k,
     )

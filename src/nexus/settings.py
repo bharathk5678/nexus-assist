@@ -11,7 +11,7 @@ from nexus.gateway.principal import Principal
 
 # Evidence floor by reranker: the middle of the gap between the lowest answerable score and the
 # highest out-of-reach score on the golden set (a thin gap: retune if the reranker changes).
-EVIDENCE_FLOOR = {"lexical": 0.33}
+EVIDENCE_FLOOR = {"lexical": 0.33, "llm": 0.60}
 
 
 class Settings(BaseSettings):
@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379"
 
     # Retrieval
-    reranker_backend: Literal["lexical"] = "lexical"
+    reranker_backend: Literal["lexical", "llm"] = "lexical"  # llm: the small model scores clauses
     retrieval_candidates: int = Field(default=20, ge=1)
     retrieval_top_k: int = Field(default=5, ge=1)
 
