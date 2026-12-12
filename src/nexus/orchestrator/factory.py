@@ -8,7 +8,7 @@ from nexus.observability.setup import make_stats_client
 from nexus.orchestrator.nodes import Deps
 from nexus.orchestrator.orchestrator import Orchestrator
 from nexus.quality.gate import FaithfulnessGate, QualityGate
-from nexus.retrieval.reranker import make_reranker
+from nexus.retrieval.reranker import CrossEncoderReranker, make_reranker
 from nexus.retrieval.retriever import HybridRetriever
 from nexus.routing.budget import ContextAssembler
 from nexus.routing.router import RuleRouter
@@ -47,14 +47,17 @@ def build_orchestrator(
         ingest_corpus(settings, parts)
     embedder = parts.worker.embedder
     models = models or make_models(settings)
+    reranker = make_reranker(
+        settings.reranker_backend, models.small, encoder_model=settings.cross_encoder_model
+    )
+    if isinstance(reranker, CrossEncoderReranker):
+        reranker.warm_up()  # load the encoder at startup, not on the first request
     retriever = HybridRetriever(
         embedder=embedder,
         vectors=parts.vectors,
         keywords=parts.keywords,
         docs=parts.docs,
-        reranker=make_reranker(
-            settings.reranker_backend, models.small, encoder_model=settings.cross_encoder_model
-        ),
+        reranker=reranker,
         candidates=settings.retrieval_candidates,
         top_k=settings.retrieval_top_k,
     )

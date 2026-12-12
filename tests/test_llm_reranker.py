@@ -112,3 +112,14 @@ def test_make_reranker_builds_cross_encoder_without_loading_it() -> None:
     from nexus.retrieval.reranker import CrossEncoderReranker
 
     assert isinstance(make_reranker("cross_encoder"), CrossEncoderReranker)
+
+
+def test_build_orchestrator_loads_the_encoder_at_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    from nexus.orchestrator import build_orchestrator
+    from nexus.retrieval.reranker import CrossEncoderReranker
+    from nexus.settings import Settings
+
+    loaded: list[bool] = []
+    monkeypatch.setattr(CrossEncoderReranker, "warm_up", lambda self: loaded.append(True))
+    build_orchestrator(Settings(reranker_backend="cross_encoder"))
+    assert loaded == [True]
