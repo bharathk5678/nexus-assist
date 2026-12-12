@@ -78,3 +78,37 @@ def test_factory() -> None:
     assert isinstance(make_reranker("llm", Scripted("")), LLMReranker)
     with pytest.raises(ValueError, match="needs a model"):
         make_reranker("llm")
+
+
+class _FakeEncoder:
+    """Stands in for sentence_transformers.CrossEncoder: returns one logit per pair."""
+
+    def __init__(self, logits: list[float]) -> None:
+        self.logits, self.pairs = logits, []
+
+    def predict(self, pairs: list[tuple[str, str]], show_progress_bar: bool = False) -> list[float]:
+        self.pairs = pairs
+        return self.logits
+
+
+def test_cross_encoder_scores_are_sigmoid_of_logits_in_order() -> None:
+    from nexus.retrieval.reranker import CrossEncoderReranker
+
+    encoder = _FakeEncoder([0.0, 10.0, -10.0])
+    chunks = [chunk("c1", "text"), chunk("c2", "text"), chunk("c3", "text")]
+    scores = CrossEncoderReranker(model=encoder).score("what is the limit?", chunks)
+    assert scores[0] == pytest.approx(0.5)
+    assert scores[1] > 0.99 and scores[2] < 0.01
+    assert len(encoder.pairs) == 3 and encoder.pairs[0][0] == "what is the limit?"
+
+
+def test_cross_encoder_empty_input_skips_the_model() -> None:
+    from nexus.retrieval.reranker import CrossEncoderReranker
+
+    assert CrossEncoderReranker(model=_FakeEncoder([])).score("q", []) == []
+
+
+def test_make_reranker_builds_cross_encoder_without_loading_it() -> None:
+    from nexus.retrieval.reranker import CrossEncoderReranker
+
+    assert isinstance(make_reranker("cross_encoder"), CrossEncoderReranker)

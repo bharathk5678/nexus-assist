@@ -52,7 +52,9 @@ def build_orchestrator(
         vectors=parts.vectors,
         keywords=parts.keywords,
         docs=parts.docs,
-        reranker=make_reranker(settings.reranker_backend, models.small),
+        reranker=make_reranker(
+            settings.reranker_backend, models.small, encoder_model=settings.cross_encoder_model
+        ),
         candidates=settings.retrieval_candidates,
         top_k=settings.retrieval_top_k,
     )

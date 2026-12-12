@@ -20,6 +20,10 @@ DATA = Path(__file__).resolve().parents[1] / "data"
 
 # Tests must not depend on a developer's .env or shell: no env file, no NEXUS_* overrides.
 Settings.model_config["env_file"] = None
+# Module-scoped fixtures are built before the per-test cleanup below runs, so strip the
+# overrides once here too (make exports .env into the environment).
+for _name in [n for n in os.environ if n.startswith("NEXUS_")]:
+    del os.environ[_name]
 
 
 @pytest.fixture(autouse=True)

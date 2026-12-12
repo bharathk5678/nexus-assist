@@ -1,9 +1,10 @@
 """Rerankers read the question and a chunk together and return one relevance score per chunk."""
 
 import json
+import math
 import re
 from collections.abc import Sequence
-from typing import Protocol
+from typing import Any, Protocol
 
 from nexus.ingestion.models import Chunk
 from nexus.ingestion.text import tokenize
@@ -88,6 +89,44 @@ class LLMReranker:
             return self._fallback.score(question, chunks)
 
 
+DEFAULT_CROSS_ENCODER = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+
+
+class CrossEncoderReranker:
+    """A local encoder that reads question and clause together and returns one logit per pair.
+
+    No network at query time and no tokens spent: latency is CPU time on 20 short pairs. The
+    model (a sentence-transformers CrossEncoder) loads on first use so importing this module and
+    running the tests never needs torch. Logits go through a sigmoid to land in 0-1.
+    """
+
+    def __init__(self, model_name: str = DEFAULT_CROSS_ENCODER, model: Any | None = None) -> None:
+        self._model_name = model_name
+        self._model = model
+
+    def _load(self) -> Any:
+        if self._model is None:
+            try:
+                from sentence_transformers import CrossEncoder
+            except ImportError as exc:
+                raise RuntimeError(
+                    "NEXUS_RERANKER_BACKEND=cross_encoder needs: pip install -e '.[encoder]'"
+                ) from exc
+            self._model = CrossEncoder(self._model_name)
+        return self._model
+
+    def warm_up(self) -> None:
+        """Load the model now, so the first request does not pay for it."""
+        self._load()
+
+    def score(self, question: str, chunks: Sequence[Chunk]) -> list[float]:
+        if not chunks:
+            return []
+        pairs = [(question, f"{c.doc_id} {c.clause_no}: {c.text}") for c in chunks]
+        logits = self._load().predict(pairs, show_progress_bar=False)
+        return [1 / (1 + math.exp(-float(x))) for x in logits]
+
+
 def _parse_scores(reply: str, n: int) -> list[float]:
     """Take the first JSON list in the reply whose items are {"id", "score"} objects."""
     decoder = json.JSONDecoder()
@@ -103,7 +142,9 @@ def _parse_scores(reply: str, n: int) -> list[float]:
     raise ValueError("no score list in reranker reply")
 
 
-def make_reranker(backend: str, llm: LLM | None = None) -> Reranker:
+def make_reranker(backend: str, llm: LLM | None = None, *, encoder_model: str = "") -> Reranker:
+    if backend == "cross_encoder":
+        return CrossEncoderReranker(encoder_model or DEFAULT_CROSS_ENCODER)
     if backend == "llm":
         if llm is None:
             raise ValueError("NEXUS_RERANKER_BACKEND=llm needs a model")

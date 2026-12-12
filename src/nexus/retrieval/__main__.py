@@ -2,14 +2,36 @@
 levels: the right document, and the exact clause (the one that holds the answer)."""
 
 import json
+import time
 from collections import defaultdict
+from collections.abc import Sequence
 
 from nexus.ingestion.detect import detect_changes
+from nexus.ingestion.models import Chunk
 from nexus.ingestion.pipeline import build_components
 from nexus.models import make_models
-from nexus.retrieval.reranker import make_reranker
+from nexus.retrieval.reranker import CrossEncoderReranker, Reranker, make_reranker
 from nexus.retrieval.retriever import HybridRetriever
 from nexus.settings import get_settings
+
+
+class TimedReranker:
+    """Wraps a reranker and records how long each score() call takes, in milliseconds."""
+
+    def __init__(self, inner: Reranker) -> None:
+        self._inner = inner
+        self.ms: list[float] = []
+
+    def score(self, question: str, chunks: Sequence[Chunk]) -> list[float]:
+        start = time.perf_counter()
+        out = self._inner.score(question, chunks)
+        self.ms.append((time.perf_counter() - start) * 1000)
+        return out
+
+
+def _percentile(values: list[float], q: float) -> float:
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, round(q * (len(ordered) - 1)))]
 
 
 def main() -> int:
@@ -22,12 +44,20 @@ def main() -> int:
         print("Ingestion dead-lettered jobs; aborting.")
         return 1
 
+    inner = make_reranker(
+        settings.reranker_backend,
+        make_models(settings).small,
+        encoder_model=settings.cross_encoder_model,
+    )
+    if isinstance(inner, CrossEncoderReranker):
+        inner.warm_up()  # model load is a one-time cost, kept out of the per-call timing
+    reranker = TimedReranker(inner)
     retriever = HybridRetriever(
         embedder=parts.worker.embedder,
         vectors=parts.vectors,
         keywords=parts.keywords,
         docs=parts.docs,
-        reranker=make_reranker(settings.reranker_backend, make_models(settings).small),
+        reranker=reranker,
         candidates=settings.retrieval_candidates,
         top_k=settings.retrieval_top_k,
     )
@@ -64,6 +94,12 @@ def main() -> int:
     n = sum(totals.values())
     doc_rate, clause_rate = sum(hits.values()) / n, sum(clause_hits.values()) / n
     print(f"{'overall':<14}{n:>3}  {doc_rate:6.2f}  {clause_rate:8.2f}")
+    if reranker.ms:
+        print(
+            f"rerank latency ({settings.reranker_backend}, {settings.retrieval_candidates} "
+            f"candidates): p50 {_percentile(reranker.ms, 0.5):.0f} ms, "
+            f"p95 {_percentile(reranker.ms, 0.95):.0f} ms, over {len(reranker.ms)} calls"
+        )
     if misses:
         print("Clause misses:")
         for m in misses:

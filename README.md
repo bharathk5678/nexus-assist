@@ -44,7 +44,7 @@ All content is invented.
 
 - **Access** (`access.py`): retail sees retail; underwriting sees retail + underwriting; compliance sees retail + compliance. The filter is passed into both index searches, so restricted chunks never enter the candidate lists. Unknown groups raise an error.
 - **Fusion** (`fusion.py`): `score = sum(1 / (60 + rank))` across the two lists, ranks starting at 1.
-- **Reranker** (`reranker.py`): `Reranker` interface. The default `LexicalOverlapReranker` scores unigram and bigram overlap of question and chunk (plus doc id) together. It is the only reranker (see Step 14 for its known limit).
+- **Reranker** (`reranker.py`): `Reranker` interface. The default `LexicalOverlapReranker` scores unigram and bigram overlap of question and chunk (plus doc id) together. Other rerankers: `llm` and `cross_encoder` (see Step 14).
 - **Result** (`RetrievedChunk`): chunk, parent section, `doc_id`, `clause_no`, `access_group`, and scores (`rerank_score`, `rrf_score`, per-search rank and score).
 - The keyword index now indexes `doc_id + clause text`, so exact ids such as `HL-204` match.
 - The golden set gained `category` and `asker_group` fields (and an optional `answerable` flag, default true).
@@ -303,3 +303,13 @@ Tests use a stub client and never touch the network. Not yet run against the liv
 **Evidence floor.** `NEXUS_EVIDENCE_MIN_SCORE` unset follows the reranker: lexical 0.33 (answers at least 0.35, out-of-reach asks at most 0.31, thin gap), llm 0.60 (answers at least 0.73; the highest out-of-reach ask, g16, scores 0.50 because a related retail clause exists). Both gaps are thin on 15 and 6 questions: retune when the golden set grows.
 
 **Open.** Not run against the live OpenAI API (it ran in the eval above; the tests use a stub). If the embedder fails at query time the request returns a 500, because retrieval needs the vector; a keyword-only fallback is not built. The semantic-cache threshold (0.92) was set for the hashing embedder: run `make cache-check` with this embedder and re-tune. Changing the embedder or its dimensions requires `make ingest` and rebuilding any Redis index. OpenAI embeddings alone did not fix the two clause misses (clause@5 stayed 0.87); the LLM reranker did.
+
+**Cross-encoder reranker (latency comparison).** `NEXUS_RERANKER_BACKEND=cross_encoder` scores the 20 candidates with a local encoder (`cross-encoder/ms-marco-MiniLM-L-6-v2` by default, `NEXUS_CROSS_ENCODER_MODEL` to change it). It reads question and clause together and returns one logit per pair, passed through a sigmoid. No API call, no tokens, no clause text leaves the machine. Setup: `pip install -e '.[encoder]'` (pulls in torch); the model, about 90 MB, downloads from Hugging Face on first use. Measured on this machine with 20 candidates (`make retrieval-check`, which now prints rerank p50 and p95 per backend):
+
+| Reranker | clause@5 | rerank p50 | rerank p95 |
+|---|---|---|---|
+| lexical | 0.87 | under 1 ms | under 1 ms |
+| llm (Haiku 5.5) | 1.00 | about 3000 ms | about 3200 ms |
+| cross_encoder (MiniLM) | 1.00 | 51 ms | 75 ms |
+
+`make eval` with the cross-encoder passed the release gate (30/30, 0% escalation). Compare with `make retrieval-check NEXUS_RERANKER_BACKEND=cross_encoder` (pass the setting on the make command line: `.env` overrides shell variables inside make). The evidence floor for this reranker is 0.40: answerable questions score at least 0.72 and out-of-reach ones at most 0.15 on the golden set, a much wider gap than the other two. Scores saturate near 1.0, so the routing cutoffs (0.30 and 0.45) rarely pick the strong model on score alone. Timings are one machine, CPU only, one run, 15 questions, and the model load (a one-time cost) is excluded; the first request after a restart pays it unless the process calls `warm_up()`, which the app does not yet do. `LLMReranker` is kept for comparison.
