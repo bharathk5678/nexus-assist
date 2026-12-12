@@ -16,6 +16,7 @@ from nexus.ingestion.interfaces import (
 from nexus.ingestion.models import Job
 from nexus.ingestion.parse_gate import ParseGateError, Register, check
 from nexus.ingestion.parser import ParseError, parse
+from nexus.ingestion.source import read_policy_text
 from nexus.ingestion.tagger import tag
 from nexus.observability.tracing import step
 
@@ -73,7 +74,7 @@ class IngestionWorker:
             if self.queue.is_done(job.key):
                 return
             with step("ingest.parse", doc_id=job.doc_id):
-                doc = parse(job.path.read_text(encoding="utf-8"))
+                doc = parse(read_policy_text(job.path))
                 if (doc.doc_id, doc.version) != (job.doc_id, job.version):
                     raise ParseError("document id or version differs from the job")
             with step("ingest.parse_gate", doc_id=doc.doc_id, clauses_found=doc.clause_count):

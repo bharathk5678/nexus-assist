@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379"
 
     # Retrieval
+    # Extra folders of policy files (markdown or PDF) to ingest besides data/policies, comma
+    # separated, relative to data_dir or absolute. Off by default: the main corpus is unchanged.
+    extra_policy_dirs: str = ""
+    as_of_date: str = ""  # ISO date; blank means today. Documents not yet effective are hidden
     reranker_backend: Literal["lexical", "llm", "cross_encoder"] = "lexical"
     # llm: the small model scores clauses; cross_encoder: a local encoder model scores them
     cross_encoder_model: str = ""  # blank: the MiniLM default in retrieval/reranker.py
@@ -136,6 +140,12 @@ class Settings(BaseSettings):
         if self.evidence_min_score is None:
             self.evidence_min_score = EVIDENCE_FLOOR[self.reranker_backend]
         return self
+
+
+def policy_folders(settings: Settings) -> list[Path]:
+    """data/policies plus any NEXUS_EXTRA_POLICY_DIRS, in that order."""
+    extra = [p.strip() for p in settings.extra_policy_dirs.split(",") if p.strip()]
+    return [settings.data_dir / "policies", *(settings.data_dir / p for p in extra)]
 
 
 @lru_cache

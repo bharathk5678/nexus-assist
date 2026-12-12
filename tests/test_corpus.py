@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from nexus.ingestion.source import SOURCE_SUFFIXES, read_policy_text
+
 DATA = Path(__file__).resolve().parents[1] / "data"
 CLAUSE = re.compile(r"^(\d+\.\d+)\s+(.*)$", re.MULTILINE)
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
@@ -18,7 +20,7 @@ def numbers(text: str) -> set[str]:
 
 def load_doc(path: Path) -> tuple[dict[str, str], dict[str, str]]:
     """Return (front matter, {clause_number: clause_text})."""
-    text = path.read_text(encoding="utf-8")
+    text = read_policy_text(path)  # markdown as is; PDFs converted to the same format
     _, front_raw, body = text.split("---", 2)
     front = dict(line.split(": ", 1) for line in front_raw.strip().splitlines())
     return front, dict(CLAUSE.findall(body))
@@ -85,7 +87,8 @@ def test_register_covers_every_document() -> None:
     on_disk = {
         str(p.relative_to(DATA))
         for d in ("policies", "policies_v2")
-        for p in (DATA / d).glob("*.md")
+        for p in (DATA / d).rglob("*")
+        if p.suffix in SOURCE_SUFFIXES
     }
     assert {str(e["path"]) for e in register()} == on_disk
 

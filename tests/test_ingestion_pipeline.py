@@ -3,7 +3,9 @@ from nexus.ingestion.parse_gate import load_register
 from nexus.ingestion.stores import InMemoryKeywordIndex
 from tests.conftest import DATA, make_job
 
-REGISTER = load_register(DATA / "register.json")
+# The main corpus only: documents directly under data/policies, not the extra PDF folders.
+_MAIN = {p.stem for p in (DATA / "policies").glob("*.md")}
+REGISTER = {k: v for k, v in load_register(DATA / "register.json").items() if k[0] in _MAIN}
 
 
 def ingest_all(parts) -> None:

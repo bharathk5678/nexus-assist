@@ -73,7 +73,7 @@ def ask(
 
 def cached(parts: Components, question: str, group: str = "retail") -> bool:
     vector = parts.worker.embedder.embed([question])[0]
-    return parts.cache.lookup(question, vector, group) is not None
+    return parts.cache.lookup(question, vector, f"{group}:national") is not None
 
 
 # ---- the seven scenarios ---------------------------------------------------------------------

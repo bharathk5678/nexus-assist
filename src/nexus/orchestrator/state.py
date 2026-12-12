@@ -21,6 +21,7 @@ class PipelineState(TypedDict, total=False):
     session_id: str
     user_id: str
     access_group: str
+    state: str | None  # the asker's state, for state-scoped policies; None: national only
     correlation_id: str
 
     # guard

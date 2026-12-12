@@ -28,6 +28,7 @@ class GoldenItem:
     access_group: str  # access group of the source document
     asker_group: str
     behavior: str = "answer"
+    state: str | None = None  # the asker's state, for state-scoped policies
 
 
 def parse_item(raw: dict[str, object]) -> GoldenItem:
@@ -61,6 +62,7 @@ def parse_item(raw: dict[str, object]) -> GoldenItem:
         access_group=need("access_group"),
         asker_group=asker,
         behavior=behavior,
+        state=str(raw["state"]) if raw.get("state") else None,
     )
     readable = item.access_group in allowed_groups(asker)
     if behavior == "answer" and not readable:

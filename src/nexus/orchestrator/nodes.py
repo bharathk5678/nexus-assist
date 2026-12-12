@@ -3,11 +3,13 @@
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import date
 
 from nexus.cache.guarded import GuardedCache
 from nexus.guardrails import run_input_guardrails
 from nexus.guardrails.pipeline import REFUSALS
 from nexus.ingestion.interfaces import Embedder
+from nexus.ingestion.scope import MetadataFilter
 from nexus.models.factory import ModelSet
 from nexus.models.interface import LLM, Completion, ModelError
 from nexus.observability.metrics import Metrics
@@ -33,6 +35,16 @@ NO_CONTEXT_ERROR = (
     "I can't answer right now: the answering models are unavailable and no policy clauses "
     "were found to show instead. Please try again shortly."
 )
+
+
+def today() -> str:
+    return date.today().isoformat()
+
+
+def cache_scope(s: PipelineState) -> str:
+    """Cache entries are shared only between askers who would see the same documents: the same
+    access group and the same state (a state-scoped policy can change the answer)."""
+    return f"{s['access_group']}:{s.get('state') or 'national'}"
 
 
 @dataclass(frozen=True)
@@ -92,7 +104,7 @@ class Nodes:
         if s["personal"]:  # the redacted text no longer shows it, so the flag decides
             self.d.metrics.record_cache_lookup("skipped")
             return {"cache_hit": False}
-        hit = self.d.cache.lookup(s["text"], s["vector"], s["access_group"])
+        hit = self.d.cache.lookup(s["text"], s["vector"], cache_scope(s))
         if hit is None:
             self.d.metrics.record_cache_lookup("miss")
             return {"cache_hit": False}
@@ -111,7 +123,8 @@ class Nodes:
         }
 
     def retrieve(self, s: PipelineState) -> PipelineState:
-        fused = self.d.retriever.search(s["text"], s["access_group"], s["vector"])
+        where = MetadataFilter(state=s.get("state"), as_of=self.d.settings.as_of_date or today())
+        fused = self.d.retriever.search(s["text"], s["access_group"], s["vector"], where)
         return {"fused": fused}
 
     def rerank(self, s: PipelineState) -> PipelineState:
@@ -263,7 +276,7 @@ class Nodes:
             s["text"],
             s["vector"],
             s["answer"],
-            s["access_group"],
+            cache_scope(s),
             sorted(cited),  # nothing cited means nothing to invalidate on, so it is not stored
             kind=s["kind"],
         )

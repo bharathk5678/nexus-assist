@@ -93,6 +93,7 @@ def _ask(pipeline: Orchestrator, item: GoldenItem, tag: str) -> AskResult:
         user_id="eval",
         access_group=item.asker_group,
         correlation_id=f"eval-{tag}-{item.id}",
+        state=item.state,
     )
 
 

@@ -48,12 +48,14 @@ class Orchestrator:
         user_id: str,
         access_group: str,
         correlation_id: str,
+        state: str | None = None,
     ) -> AskResult:
         initial: PipelineState = {
             "question": question,
             "session_id": session_id,
             "user_id": user_id,
             "access_group": access_group,
+            "state": state,
             "correlation_id": correlation_id,
             "cache_hit": False,
             "cacheable": False,

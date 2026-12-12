@@ -12,7 +12,7 @@ from nexus.retrieval.reranker import CrossEncoderReranker, make_reranker
 from nexus.retrieval.retriever import HybridRetriever
 from nexus.routing.budget import ContextAssembler
 from nexus.routing.router import RuleRouter
-from nexus.settings import Settings
+from nexus.settings import Settings, policy_folders
 
 
 class CorpusError(RuntimeError):
@@ -21,10 +21,10 @@ class CorpusError(RuntimeError):
 
 def ingest_corpus(settings: Settings, parts: Components) -> None:
     """Ingest data/policies into the given components; refuse to start with a broken corpus."""
-    folder = settings.data_dir / "policies"
-    jobs = detect_changes(folder)
+    folders = policy_folders(settings)
+    jobs = [job for folder in folders for job in detect_changes(folder)]
     if not jobs:
-        raise CorpusError(f"no policy documents found in {folder.resolve()}")
+        raise CorpusError(f"no policy documents found in {folders[0].resolve()}")
     for job in jobs:
         parts.queue.enqueue(job)
     parts.worker.run()

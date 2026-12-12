@@ -12,7 +12,7 @@ from nexus.ingestion.pipeline import build_components
 from nexus.models import make_models
 from nexus.retrieval.reranker import CrossEncoderReranker, Reranker, make_reranker
 from nexus.retrieval.retriever import HybridRetriever
-from nexus.settings import get_settings
+from nexus.settings import get_settings, policy_folders
 
 
 class TimedReranker:
@@ -37,8 +37,9 @@ def _percentile(values: list[float], q: float) -> float:
 def main() -> int:
     settings = get_settings()
     parts = build_components(settings)
-    for job in detect_changes(settings.data_dir / "policies"):
-        parts.queue.enqueue(job)
+    for folder in policy_folders(settings):
+        for job in detect_changes(folder):
+            parts.queue.enqueue(job)
     parts.worker.run()
     if parts.queue.dead_letters():
         print("Ingestion dead-lettered jobs; aborting.")

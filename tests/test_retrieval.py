@@ -51,8 +51,8 @@ class SpyVector(InMemoryVectorIndex):
         super().__init__()
         self.calls: list[tuple[frozenset[str] | None, list[Hit]]] = []
 
-    def search(self, vector, k, access_groups=None):
-        hits = super().search(vector, k, access_groups)
+    def search(self, vector, k, access_groups=None, where=None):
+        hits = super().search(vector, k, access_groups, where)
         self.calls.append((access_groups, hits))
         return hits
 
@@ -62,8 +62,8 @@ class SpyKeyword(InMemoryKeywordIndex):
         super().__init__()
         self.calls: list[tuple[frozenset[str] | None, list[Hit]]] = []
 
-    def search(self, query, k, access_groups=None):
-        hits = super().search(query, k, access_groups)
+    def search(self, query, k, access_groups=None, where=None):
+        hits = super().search(query, k, access_groups, where)
         self.calls.append((access_groups, hits))
         return hits
 
@@ -117,8 +117,8 @@ def test_higher_groups_reach_their_own_documents(ingested) -> None:
 class BlindVector(InMemoryVectorIndex):
     """Simulates a vector search that misses a document entirely."""
 
-    def search(self, vector, k, access_groups=None):
-        hits = super().search(vector, k + 100, access_groups)
+    def search(self, vector, k, access_groups=None, where=None):
+        hits = super().search(vector, k + 100, access_groups, where)
         return [h for h in hits if h.chunk.doc_id != "HL-204"][:k]
 
 

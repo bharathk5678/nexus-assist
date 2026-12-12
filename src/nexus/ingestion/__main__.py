@@ -6,7 +6,7 @@ from pathlib import Path
 
 from nexus.ingestion.detect import detect_changes
 from nexus.ingestion.pipeline import build_components
-from nexus.settings import get_settings
+from nexus.settings import get_settings, policy_folders
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -14,15 +14,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dir", type=Path, default=None, help="folder of policy markdown files")
     args = parser.parse_args(argv)
     settings = get_settings()
-    folder = args.dir or settings.data_dir / "policies"
+    folders = [args.dir] if args.dir else policy_folders(settings)
 
     parts = build_components(settings)
-    jobs = detect_changes(folder)
+    jobs = [job for folder in folders for job in detect_changes(folder)]
     for job in jobs:
         parts.queue.enqueue(job)
     parts.worker.run()
 
-    print(f"Ingested from {folder}:")
+    print("Ingested from " + ", ".join(str(f) for f in folders) + ":")
     for job in jobs:
         if parts.queue.is_done(job.key):
             print(f"  {job.doc_id} v{job.version}: {parts.vectors.count(job.doc_id)} chunks")

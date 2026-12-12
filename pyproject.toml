@@ -28,12 +28,14 @@ dev = [
     "redis>=5.0",
     "pytest>=8.0",
     "anthropic>=0.40",
+    "pypdf>=4.0",
     "ruff>=0.5",
 ]
 redis = ["redis>=5.0"]
 tiktoken = ["tiktoken>=0.7"]
 anthropic = ["anthropic>=0.40"]
 openai = ["openai>=1.40"]
+pdf = ["pypdf>=4.0"]
 encoder = ["sentence-transformers>=3.0"]
 
 [tool.setuptools.packages.find]

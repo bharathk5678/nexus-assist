@@ -313,3 +313,26 @@ Tests use a stub client and never touch the network. Not yet run against the liv
 | cross_encoder (MiniLM) | 1.00 | 51 ms | 75 ms |
 
 `make eval` with the cross-encoder passed the release gate (30/30, 0% escalation). Compare with `make retrieval-check NEXUS_RERANKER_BACKEND=cross_encoder` (pass the setting on the make command line: `.env` overrides shell variables inside make). The evidence floor for this reranker is 0.40: answerable questions score at least 0.72 and out-of-reach ones at most 0.15 on the golden set, a much wider gap than the other two. Scores saturate near 1.0, so the routing cutoffs (0.30 and 0.45) rarely pick the strong model on score alone. Timings are one machine, CPU only, one run, 15 questions, and the model load (a one-time cost) is excluded; the app now loads the encoder in `build_orchestrator` at startup, so the first request does not pay for it (startup takes a few seconds longer). `LLMReranker` is kept for comparison.
+
+## Step 15: PDF policies and metadata filters
+
+Twenty new policies (HL-301 to HL-318, HL-326, HL-327) arrive as PDFs under `data/policies/new docs/crestline_bank_policies_batch_1_to_3/`. Their header carries metadata the markdown corpus did not have, and retrieval now filters on it.
+
+**Metadata.** `Status` (active or superseded), `Effective Date`, `State Scope` (`national`, or a list such as `NC,SC,VA,GA`). They are stored on every chunk. Markdown policies may add `status:` and `state_scope:` front-matter lines; both default to active and national, so the existing six documents are unchanged.
+
+**Filters** (applied inside the vector and BM25 indexes, so excluded chunks never use up a candidate slot, and on top of the access group):
+- superseded documents are never retrieved (HL-301 and HL-311 stay stored);
+- a document whose effective date is after today is hidden (`NEXUS_AS_OF_DATE` overrides today; HL-318 starts 2026-04-01);
+- a state-scoped document is returned only when the asker's state is in its scope; national ones always apply; no state given means national documents only. `/ask` takes an optional `"state": "NC"` (two capital letters);
+- leaving the filter out of a retriever call still hides superseded and state-scoped documents: there is no unfiltered path.
+
+The semantic cache is keyed by access group and state (`retail:NC`), so an answer given for one state is never replayed to another.
+
+**Access groups.** The PDFs have none, so `access_groups.json` beside them assigns one per document, and a PDF missing from it is not ingested (fail closed). My assignment, which you should check: underwriting for HL-303 (jumbo overlays), HL-304 (jumbo reserves and exceptions) and HL-317 (condo project review); compliance for HL-313 (escrow) and HL-314 (mortgage insurance and cancellation); retail for the other fifteen. Underwriting and compliance can also read retail, as before.
+
+**Reading PDFs.** `nexus.ingestion.source` converts a PDF to the markdown policy format (extra: `pip install -e '.[pdf]'`, which uses pypdf). It drops `[NOISE]` banner lines and page numbers, rebuilds clauses from the numbering (a number at the start of a wrapped line, such as a table row beginning `0.250`, is not mistaken for a clause), and keeps sub-clauses such as `1.1(a)` inside clause 1.1. Table rows end up as flat text inside their clause. All 20 parse; `data/register.json` now lists them, but for PDFs its clause counts come from the same parser, so they check the parse against itself, not against the PDF.
+
+**Opt-in corpus.** The PDFs are not in the default corpus. Set `NEXUS_EXTRA_POLICY_DIRS="policies/new docs/crestline_bank_policies_batch_1_to_3"` (comma separated, relative to `data/`) for `make run`, `make ingest` and `make retrieval-check`. Reason: HL-326 (Conforming Purchase Eligibility, Revised) is active and covers the same ground as HL-101, so with both loaded the old golden question g02 (HL-101 2.2) is answered from HL-326 and clause@5 drops from 1.00 to 0.93. That is a content question for the owner of the policies (should HL-101 be superseded?), not a retrieval bug; the golden set needs items written for the new corpus before `make eval` is meaningful with it loaded.
+
+**Not done yet.** No golden items cover the new documents, status or state filtering; the evidence floor and routing cutoffs were tuned without them; compliance cannot ask for superseded documents (the filter supports it, the API does not expose it); the topic guard gained product words (heloc, usda, va, lock, pmi and others), not tested against a larger off-topic set.
+

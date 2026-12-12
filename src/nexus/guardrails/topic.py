@@ -18,6 +18,8 @@ LENDING_TERMS = frozenset(
         "underwriting", "underwriter", "underwriters", "underwrite", "appraisal", "escrow",
         "fha", "conforming", "jumbo", "refinance", "refinancing", "dti", "ltv", "apr",
         "origination", "collateral", "lien", "debt", "downpayment", "preapproval",
+        "heloc", "usda", "va", "condo", "condominium", "pmi", "mip", "equity", "reserves",
+        "lock", "locks", "relock", "float", "foreclosure", "bankruptcy",
     }
 )  # fmt: skip
 
