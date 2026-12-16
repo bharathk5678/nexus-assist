@@ -37,6 +37,9 @@ def tag(doc: ParsedDoc, chunked: Chunked) -> tuple[list[Parent], list[Chunk]]:
             parent_id=parent_id(doc.doc_id, doc.version, c.section_no),
             clause_no=c.clause_no,
             text=c.text,
+            effective_date=doc.effective_date,
+            status=doc.status,
+            state_scope=doc.state_scope,
         )
         for c in chunked.children
     ]

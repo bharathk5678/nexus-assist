@@ -98,7 +98,7 @@ def test_second_identical_question_is_a_cache_hit(client: TestClient) -> None:
     client.post("/ask", json=GOOD, headers=RETAIL)
     body = client.post("/ask", json=GOOD, headers=RETAIL).json()
     assert body["cache_hit"] is True
-    assert body["steps"] == ["guard", "embed", "cache_lookup", "respond"]
+    assert body["steps"] == ["guard", "classify_question", "embed", "cache_lookup", "respond"]
     assert body["model"] is None and body["route"] is None
     assert body["citations"][0]["doc_id"] == "HL-101"
 

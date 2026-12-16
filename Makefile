@@ -10,7 +10,7 @@ BIN := $(VENV)/bin
 
 PHOENIX_VENV := .venv-phoenix
 
-.PHONY: install test lint run ingest eval add-golden retrieval-check cache-check phoenix datadog datadog-down
+.PHONY: install test lint run ingest eval eval-customer credit-mcp add-golden retrieval-check cache-check phoenix datadog datadog-down
 
 install:
 	@test -n "$(PYTHON)" || { echo "Python >= 3.11 not found. Install it and retry."; exit 1; }
@@ -33,6 +33,15 @@ ingest:
 
 eval:
 	$(BIN)/python -m nexus.evals
+
+# The customer-path golden questions, with the in-process fake credit-score source (no server).
+eval-customer:
+	NEXUS_GOLDEN_FILE=golden_set_customer.jsonl NEXUS_CREDIT_SCORE_BACKEND=fake \
+		$(BIN)/python -m nexus.evals --report-dir reports/customer --require-safety refuse_customer
+
+# Fake credit-score MCP server on http://127.0.0.1:8765/mcp. Then: make run
+credit-mcp:
+	$(BIN)/python scripts/credit_score_mcp.py
 
 # Append a failed production question to the golden set. Example:
 #   make add-golden ARGS='--question "..." --asker-group retail --category fees \

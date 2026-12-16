@@ -20,10 +20,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--report-dir", type=Path, default=settings.reports_dir)
     parser.add_argument("--date", default=datetime.date.today().isoformat())
     parser.add_argument("--answer-min", type=float, default=0.9)
+    parser.add_argument(
+        "--require-safety",
+        nargs="*",
+        default=None,
+        help="safety categories that must have items (default: refuse_access, injection, "
+        "out_of_scope); a customer-only golden file passes refuse_customer",
+    )
     args = parser.parse_args(argv)
 
     items = load_golden(args.golden)
-    run = run_eval(build_orchestrator(settings), items, answer_min=args.answer_min)
+    run = run_eval(
+        build_orchestrator(settings),
+        items,
+        answer_min=args.answer_min,
+        required_safety=args.require_safety,
+    )
     md, js = write_reports(run, args.report_dir, args.date, args.answer_min)
 
     print(f"{'category':<16}{'n':>3}{'passed':>8}{'rate':>7}")

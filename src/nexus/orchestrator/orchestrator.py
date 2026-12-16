@@ -33,6 +33,7 @@ class AskResult:
     retrieved_doc_ids: tuple[str, ...]  # documents in the retrieved top-k; empty on a cache hit
     gate_passed: bool | None  # last quality-gate result; None if no gate ran (cache hit, refusal)
     trace_attributes: Attrs  # summary for the request's parent span
+    pipeline: str = "policy"  # which path answered: policy or customer
 
 
 class Orchestrator:
@@ -48,13 +49,17 @@ class Orchestrator:
         user_id: str,
         access_group: str,
         correlation_id: str,
+        state: str | None = None,
+        customer_id: str | None = None,
     ) -> AskResult:
         initial: PipelineState = {
             "question": question,
             "session_id": session_id,
             "user_id": user_id,
             "access_group": access_group,
+            "state": state,
             "correlation_id": correlation_id,
+            "customer_id": customer_id,
             "cache_hit": False,
             "cacheable": False,
             "steps": [],
@@ -77,6 +82,7 @@ class Orchestrator:
             retrieved_doc_ids=tuple(dict.fromkeys(c.doc_id for c in final.get("chunks", ()))),
             gate_passed=final["attempts"][-1].gate.passed if final.get("attempts") else None,
             trace_attributes=request_attributes(final),
+            pipeline=final.get("pipeline", "policy"),
         )
 
     def _count_outcome(self, final: PipelineState) -> None:

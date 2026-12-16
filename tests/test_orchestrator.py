@@ -18,7 +18,17 @@ TWO_PART = "What is the longest term for a used vehicle loan and how old can the
 FAIR_LENDING = "When is a fair lending review triggered?"
 SETTINGS = Settings()
 
-HEAD = ["guard", "embed", "cache_lookup", "clarity", "retrieve", "rerank", "budget", "route"]
+HEAD = [
+    "guard",
+    "classify_question",
+    "embed",
+    "cache_lookup",
+    "clarity",
+    "retrieve",
+    "rerank",
+    "budget",
+    "route",
+]
 
 
 class Counting:
@@ -73,7 +83,7 @@ def ask(
 
 def cached(parts: Components, question: str, group: str = "retail") -> bool:
     vector = parts.worker.embedder.embed([question])[0]
-    return parts.cache.lookup(question, vector, group) is not None
+    return parts.cache.lookup(question, vector, f"{group}:national") is not None
 
 
 # ---- the seven scenarios ---------------------------------------------------------------------
@@ -98,7 +108,7 @@ def test_cache_hit_goes_straight_to_respond(ingested: Components) -> None:
     first = ask(pipeline, CONFORMING)
     second = ask(pipeline, CONFORMING)
     assert second.cache_hit is True
-    assert second.steps == ("guard", "embed", "cache_lookup", "respond")
+    assert second.steps == ("guard", "classify_question", "embed", "cache_lookup", "respond")
     assert second.answer == first.answer
     assert [c.doc_id for c in second.citations] == ["HL-101"]
     assert second.model is None and second.route is None
@@ -115,7 +125,14 @@ def test_unclear_question_asks_which_product(ingested: Components) -> None:
         == ("Which product: conforming, jumbo, FHA, HELOC, new auto or used auto?")
     )
     assert result.reason == "unclear_product"
-    assert result.steps == ("guard", "embed", "cache_lookup", "clarity", "respond")
+    assert result.steps == (
+        "guard",
+        "classify_question",
+        "embed",
+        "cache_lookup",
+        "clarity",
+        "respond",
+    )
     assert result.citations == () and result.model is None
     assert not small.prompts and not strong.prompts
     assert not cached(ingested, "What is the minimum credit score?")
@@ -273,7 +290,8 @@ def test_every_golden_question_is_clear() -> None:
 
 def test_graph_has_every_node_from_the_request_flow() -> None:
     assert set(NODE_NAMES) == {
-        *("guard", "embed", "cache_lookup", "clarity", "retrieve", "rerank", "budget"),
+        *("guard", "classify_question", "credit_score_lookup", "embed", "cache_lookup"),
+        *("clarity", "retrieve", "rerank", "budget"),
         *("route", "generate", "quality_gate", "cascade", "respond", "cache_store"),
         *("fault", "degraded"),
     }
@@ -306,6 +324,7 @@ def test_question_whose_answer_is_out_of_reach_gets_not_found_and_no_model_runs(
     assert result.citations == () and result.model is None and result.route is None
     assert result.steps == (
         "guard",
+        "classify_question",
         "embed",
         "cache_lookup",
         "clarity",

@@ -1,5 +1,6 @@
 """Build a ready orchestrator: ingest the policies into memory, wire the default components."""
 
+from nexus.customer.services import CustomerServices, make_customer_services
 from nexus.ingestion.detect import detect_changes
 from nexus.ingestion.pipeline import Components, build_components
 from nexus.models.factory import ModelSet, make_models
@@ -12,7 +13,7 @@ from nexus.retrieval.reranker import CrossEncoderReranker, make_reranker
 from nexus.retrieval.retriever import HybridRetriever
 from nexus.routing.budget import ContextAssembler
 from nexus.routing.router import RuleRouter
-from nexus.settings import Settings
+from nexus.settings import Settings, policy_folders
 
 
 class CorpusError(RuntimeError):
@@ -21,10 +22,10 @@ class CorpusError(RuntimeError):
 
 def ingest_corpus(settings: Settings, parts: Components) -> None:
     """Ingest data/policies into the given components; refuse to start with a broken corpus."""
-    folder = settings.data_dir / "policies"
-    jobs = detect_changes(folder)
+    folders = policy_folders(settings)
+    jobs = [job for folder in folders for job in detect_changes(folder)]
     if not jobs:
-        raise CorpusError(f"no policy documents found in {folder.resolve()}")
+        raise CorpusError(f"no policy documents found in {folders[0].resolve()}")
     for job in jobs:
         parts.queue.enqueue(job)
     parts.worker.run()
@@ -40,6 +41,7 @@ def build_orchestrator(
     models: ModelSet | None = None,
     gate: QualityGate | None = None,
     metrics: Metrics | None = None,
+    customer: CustomerServices | None = None,
 ) -> Orchestrator:
     """Defaults are all in-memory and fake. Pass `parts` to reuse already-ingested components."""
     if parts is None:
@@ -73,5 +75,6 @@ def build_orchestrator(
             gate=gate or FaithfulnessGate(),
             pii_action=settings.pii_action,
             metrics=metrics or Metrics(stats=make_stats_client(settings)),
+            customer=customer or make_customer_services(settings),
         )
     )

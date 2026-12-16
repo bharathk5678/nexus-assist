@@ -7,11 +7,14 @@ from rank_bm25 import BM25Okapi
 
 from nexus.ingestion.interfaces import Vector
 from nexus.ingestion.models import Chunk, Hit, Parent
+from nexus.ingestion.scope import MetadataFilter
 from nexus.ingestion.text import tokenize
 
 
-def _allowed(chunk: Chunk, groups: frozenset[str] | None) -> bool:
-    return groups is None or chunk.access_group in groups
+def _allowed(chunk: Chunk, groups: frozenset[str] | None, where: MetadataFilter | None) -> bool:
+    if groups is not None and chunk.access_group not in groups:
+        return False
+    return where is None or where.allows(chunk)
 
 
 class InMemoryVectorIndex:
@@ -33,13 +36,17 @@ class InMemoryVectorIndex:
         return sum(1 for c, _ in self._items.values() if doc_id in (None, c.doc_id))
 
     def search(
-        self, vector: Vector, k: int, access_groups: frozenset[str] | None = None
+        self,
+        vector: Vector,
+        k: int,
+        access_groups: frozenset[str] | None = None,
+        where: MetadataFilter | None = None,
     ) -> list[Hit]:
         """Cosine similarity; vectors are expected to be L2-normalised, but we normalise anyway."""
         qn = math.sqrt(sum(x * x for x in vector)) or 1.0
         hits = []
         for chunk, vec in self._items.values():
-            if _allowed(chunk, access_groups):
+            if _allowed(chunk, access_groups, where):
                 vn = math.sqrt(sum(x * x for x in vec)) or 1.0
                 hits.append(
                     Hit(chunk, sum(a * b for a, b in zip(vector, vec, strict=True)) / (qn * vn))
@@ -71,7 +78,13 @@ class InMemoryKeywordIndex:
     def count(self, doc_id: str | None = None) -> int:
         return sum(1 for c in self._chunks.values() if doc_id in (None, c.doc_id))
 
-    def search(self, query: str, k: int, access_groups: frozenset[str] | None = None) -> list[Hit]:
+    def search(
+        self,
+        query: str,
+        k: int,
+        access_groups: frozenset[str] | None = None,
+        where: MetadataFilter | None = None,
+    ) -> list[Hit]:
         if not self._chunks:
             return []
         if self._bm25 is None:
@@ -81,7 +94,7 @@ class InMemoryKeywordIndex:
         hits = [
             Hit(c, float(s))
             for c, s in zip(self._order, scores, strict=True)
-            if s > 0 and _allowed(c, access_groups)
+            if s > 0 and _allowed(c, access_groups, where)
         ]
         return sorted(hits, key=lambda h: (-h.score, h.chunk.chunk_id))[:k]
 
