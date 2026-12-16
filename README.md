@@ -336,3 +336,31 @@ The semantic cache is keyed by access group and state (`retail:NC`), so an answe
 
 **Not done yet.** No golden items cover the new documents, status or state filtering; the evidence floor and routing cutoffs were tuned without them; compliance cannot ask for superseded documents (the filter supports it, the API does not expose it); the topic guard gained product words (heloc, usda, va, lock, pmi and others), not tested against a larger off-topic set.
 
+## Step 16: customer-data path (credit score over MCP)
+
+`src/nexus/customer/`, plus new nodes in `src/nexus/orchestrator/`. All customers and scores are invented. The policy path is unchanged except that every request now passes through one extra node, `classify_question`, so it appears in `steps`.
+
+```
+guard -> classify_question -+- policy ------------------------------> embed -> ... (the policy path, as before)
+                            +- customer, no id ---------------------> clarity ("Which customer?") -> respond
+                            +- not permitted / not a score ---------> respond (refusal)
+                            +- customer, id known -> credit_score_lookup -+- failed ---> respond ("I can't retrieve the credit score right now", handoff)
+                                                                          +- score only -> budget -> route -> generate -> quality_gate -> respond
+                                                                          +- mixed ------> embed -> cache_lookup (skipped) -> clarity -> retrieve -> rerank -> budget -> ... same tail
+```
+
+- **Router** (`classifier.py`): `RuleClassifier` behind the `QuestionClassifier` interface. A question is `customer` when it has a customer id (`CUST-123456`, in the text or the request's `customer_id`) or a phrase such as "this customer's", "my balance", "today's score". It is `mixed` when it also asks for a rule ("minimum", "qualify", a product). No id and no customer phrase: `policy`. A customer question with no id goes to the clarity check, which asks for it. Balance, payment status and application status are recognised but have no tool yet: they are refused as `customer_data_unsupported`.
+- **Lookup** (`credit_score_lookup` node, `mcp_client.py`): calls the MCP tool `get_credit_score(customer_id)` over HTTP (initialize, initialized, tools/call; JSON or SSE replies). 5 s deadline (`NEXUS_CREDIT_MCP_TIMEOUT_S`); retries with exponential backoff and full jitter on timeouts and 5xx only (`NEXUS_CREDIT_MCP_MAX_RETRIES`, `..._BACKOFF_BASE_S`); a circuit breaker opens after `NEXUS_CREDIT_MCP_BREAKER_FAILURES` failed lookups in a row and probes again after `..._BREAKER_RESET_S`. Any failure answers "I can't retrieve the credit score right now" with the correlation ID and no model runs. A reply that is not a plausible score (300-850) is a failure; a score is never guessed.
+- **Prompt**: the result is kept in state as `customer_context`; the context assembler adds a "Customer data (live lookup)" block above the policy clauses. The quality gate accepts the score and date as source numbers, and an answer that states the score needs no policy citation.
+- **Access**: `NEXUS_CUSTOMER_DATA_GROUPS` (default `["retail","underwriting"]`). Other groups get `customer_data_not_permitted` before any lookup. `NEXUS_CUSTOMER_ID_VISIBLE_GROUPS` (default `["underwriting"]`) says who sees the real id in answers; everyone else sees `CUSTOMER_1`.
+- **Privacy**: no cache read or write for customer questions (`personal` is set, same as a redacted identifier). `PatternMasker` (interface `Masker`, Presidio can replace it) swaps customer ids and account numbers for `CUSTOMER_n` / `ACCOUNT_n` before text reaches a model, and restores them in the answer only for the visible groups. Logs and spans hold ids, counts and codes only. The audit record (`nexus.audit` logger: timestamp, group, tool, success, code, correlation ID) is written for every lookup and every denial.
+- **Fake server**: `make credit-mcp` runs `scripts/credit_score_mcp.py` (FastMCP, `get_credit_score`, 10 invented customers CUST-100001..100010) on `http://127.0.0.1:8765/mcp` (`NEXUS_CREDIT_SCORE_MCP_URL`). `NEXUS_CREDIT_SCORE_BACKEND=fake` uses the same data in process, which tests and `make eval-customer` do. Then:
+
+```bash
+curl -s -X POST http://localhost:8000/ask -H 'X-API-Key: demo-key-underwriting' -H 'Content-Type: application/json' \
+  -d '{"question":"Does CUST-100004 meet the minimum credit score for a jumbo loan?","session_id":"demo-1"}'
+```
+
+- **Golden set**: `data/golden_set_customer.jsonl` has 6 items with the new behaviors `customer` (3), `mixed` (2) and `refuse_customer` (1); `make eval-customer` runs it and writes to `reports/customer/`. It is a separate file so the 30-question `make eval` is unchanged.
+- **Phoenix span names**: `orchestrator.classify_question` (`route.pipeline`, `customer.mixed`, `customer.refused`), `orchestrator.credit_score_lookup` (`customer.lookup_ok`, `customer.error_code`). The `request` span also carries `route.pipeline`. The lookup shows as a TOOL span; the id, the score and the question never appear in attributes.
+

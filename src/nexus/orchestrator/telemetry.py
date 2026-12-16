@@ -18,6 +18,8 @@ _K = OpenInferenceSpanKindValues
 
 NODE_KIND: dict[str, _K] = {
     "guard": _K.GUARDRAIL,
+    "classify_question": _K.CHAIN,
+    "credit_score_lookup": _K.TOOL,
     "embed": _K.EMBEDDING,
     "cache_lookup": _K.TOOL,
     "clarity": _K.CHAIN,
@@ -71,6 +73,15 @@ def node_attributes(name: str, state: PipelineState, update: Mapping[str, Any]) 
     if name == "guard":
         attrs["guard.blocked"] = bool(update.get("refusal_reason"))
         attrs["guard.pii_redacted"] = bool(update.get("personal"))
+    elif name == "classify_question":
+        # Labels and codes only: never the customer id or the question.
+        attrs["route.pipeline"] = update.get("pipeline", "policy")
+        attrs["customer.mixed"] = bool(update.get("mixed"))
+        attrs["customer.refused"] = bool(update.get("refusal_reason"))
+    elif name == "credit_score_lookup":
+        attrs["customer.lookup_ok"] = not update.get("customer_error")
+        if update.get("customer_error"):
+            attrs["customer.error_code"] = update["customer_error"]
     elif name == "cache_lookup":
         attrs["cache.hit"] = bool(update.get("cache_hit"))
     elif name == "clarity":
@@ -114,6 +125,7 @@ def request_attributes(final: PipelineState) -> Attrs:
     attrs: Attrs = {
         "session.id": "[redacted]" if find_pii(session) else session,  # opaque, client-chosen
         "user.group": final["access_group"],
+        "route.pipeline": final.get("pipeline", "policy"),
         "cache.hit": final["cache_hit"],
         "answer.kind": final["kind"],
         "fallback.used": "fault" in final["steps"],

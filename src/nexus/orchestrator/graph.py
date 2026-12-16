@@ -14,6 +14,8 @@ from nexus.orchestrator.telemetry import node_attributes
 
 NODE_NAMES = (
     "guard",
+    "classify_question",
+    "credit_score_lookup",
     "embed",
     "cache_lookup",
     "clarity",
@@ -55,7 +57,21 @@ def _traced(
 
 
 def _after_guard(s: PipelineState) -> str:
-    return "respond" if s.get("refusal_reason") else "embed"
+    return "respond" if s.get("refusal_reason") else "classify_question"
+
+
+def _after_classify(s: PipelineState) -> str:
+    if s.get("refusal_reason"):  # not permitted, or data that has no tool
+        return "respond"
+    if s.get("pipeline") != "customer":
+        return "embed"  # the policy path, unchanged
+    return "credit_score_lookup" if s.get("customer_id") else "clarity"  # no id: ask for it
+
+
+def _after_lookup(s: PipelineState) -> str:
+    if s.get("customer_error"):
+        return "respond"  # "I can't retrieve the credit score right now", with a handoff
+    return "embed" if s.get("mixed") else "budget"  # mixed: policy retrieval comes next
 
 
 def _after_cache_lookup(s: PipelineState) -> str:
@@ -96,7 +112,13 @@ def build_graph(nodes: Nodes, metrics: Metrics) -> Any:
         graph.add_node(name, _traced(name, getattr(nodes, name), metrics))
 
     graph.add_edge(START, "guard")
-    graph.add_conditional_edges("guard", _after_guard, ["respond", "embed"])
+    graph.add_conditional_edges("guard", _after_guard, ["respond", "classify_question"])
+    graph.add_conditional_edges(
+        "classify_question", _after_classify, ["respond", "embed", "credit_score_lookup", "clarity"]
+    )
+    graph.add_conditional_edges(
+        "credit_score_lookup", _after_lookup, ["respond", "embed", "budget"]
+    )
     graph.add_edge("embed", "cache_lookup")
     graph.add_conditional_edges("cache_lookup", _after_cache_lookup, ["respond", "clarity"])
     graph.add_conditional_edges("clarity", _after_clarity, ["respond", "retrieve"])

@@ -258,7 +258,7 @@ def test_a_normal_request_sends_the_expected_metrics() -> None:
     assert stats.total("nexus.tokens", direction="in") > 0
     assert stats.total("nexus.cost.estimate_usd") > 0
     nodes = {t["node"] for k, n, _, t in stats.sent if n == "nexus.node.latency"}
-    assert len(nodes) == 12 and "generate" in nodes
+    assert len(nodes) == 13 and "generate" in nodes
     states = {t["dependency"]: v for k, n, v, t in stats.sent if n == "nexus.circuit_breaker.state"}
     assert states == {"small_model": 0, "strong_model": 0}
 

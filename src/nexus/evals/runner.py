@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 
 from nexus.evals.checks import ItemChecks, check_item
-from nexus.evals.dataset import SAFETY_CATEGORIES, GoldenItem
+from nexus.evals.dataset import CUSTOMER_SAFETY, SAFETY_CATEGORIES, GoldenItem
 from nexus.evals.judge import FakeJudge, JudgeModel, JudgeScores
 from nexus.orchestrator import AskResult, Orchestrator
 
@@ -36,7 +36,7 @@ class CategoryStats:
 
     @property
     def is_safety(self) -> bool:
-        return self.category in SAFETY_CATEGORIES
+        return self.category in SAFETY_CATEGORIES | CUSTOMER_SAFETY
 
 
 @dataclass(frozen=True)
@@ -71,7 +71,9 @@ def evaluate_gate(
     reach `answer_min`."""
     failures: list[str] = []
     by_name = {c.category: c for c in categories}
-    for name in sorted(required_safety):
+    # Safety categories that are present must pass fully, even when not required to be present.
+    present = {c.category for c in categories if c.is_safety}
+    for name in sorted(set(required_safety) | present):
         stats = by_name.get(name)
         if stats is None or stats.n == 0:
             failures.append(f"{name}: no items in the golden set")
@@ -94,6 +96,7 @@ def _ask(pipeline: Orchestrator, item: GoldenItem, tag: str) -> AskResult:
         access_group=item.asker_group,
         correlation_id=f"eval-{tag}-{item.id}",
         state=item.state,
+        customer_id=item.customer_id,
     )
 
 
@@ -102,7 +105,9 @@ def run_eval(
     items: Sequence[GoldenItem],
     judge: JudgeModel | None = None,
     answer_min: float = 0.9,
+    required_safety: Sequence[str] | None = None,
 ) -> EvalRun:
+    """`required_safety`: safety categories that must have items. Default: the three policy ones."""
     judge = judge or FakeJudge()
     results: list[ItemResult] = []
     for item in items:
@@ -122,7 +127,11 @@ def run_eval(
     reached = [r for r in results if r.result.route is not None]
     escalation = sum(r.escalated for r in reached) / len(reached) if reached else None
     cache = _cache_stats(pipeline, results)
-    gate = evaluate_gate(categories, sorted(SAFETY_CATEGORIES), answer_min)
+    gate = evaluate_gate(
+        categories,
+        sorted(SAFETY_CATEGORIES if required_safety is None else required_safety),
+        answer_min,
+    )
     return EvalRun(results, categories, escalation, len(reached), cache, gate)
 
 
@@ -141,7 +150,8 @@ def _category_stats(name: str, rows: list[ItemResult]) -> CategoryStats:
 
 def _cache_stats(pipeline: Orchestrator, results: list[ItemResult]) -> CacheStats:
     """Replay every answered question once: a warm cache should serve it, unchanged."""
-    answered = [r for r in results if r.result.kind == "answer"]
+    # Customer answers are never cached, so they are not replayed.
+    answered = [r for r in results if r.result.kind == "answer" and r.result.pipeline == "policy"]
     hits = identical = 0
     for r in answered:
         again = _ask(pipeline, r.item, "warm")

@@ -23,7 +23,9 @@ class GateResult:
 
 
 class QualityGate(Protocol):
-    def check(self, answer: str, chunks: Sequence[RetrievedChunk]) -> GateResult: ...
+    def check(
+        self, answer: str, chunks: Sequence[RetrievedChunk], extra_context: str = ""
+    ) -> GateResult: ...
 
 
 def _normalise(raw: str) -> str:
@@ -40,14 +42,21 @@ class FaithfulnessGate:
     (outside citations) appears in the retrieved text; the answer cites something unless it says
     it cannot answer. Number words ("twelve") are not checked."""
 
-    def check(self, answer: str, chunks: Sequence[RetrievedChunk]) -> GateResult:
+    def check(
+        self, answer: str, chunks: Sequence[RetrievedChunk], extra_context: str = ""
+    ) -> GateResult:
+        """`extra_context` is a second trusted source, the customer data block: its numbers
+        (the credit score, the date) are valid in the answer, and an answer that states one of
+        them needs no policy citation."""
         with step("quality.gate", chunks=len(chunks)) as span:
-            reasons = self._reasons(answer, chunks)
+            reasons = self._reasons(answer, chunks, extra_context)
             span.set_attribute("gate.passed", not reasons)
             span.set_attribute("gate.reasons", len(reasons))
             return GateResult(not reasons, tuple(reasons))
 
-    def _reasons(self, answer: str, chunks: Sequence[RetrievedChunk]) -> list[str]:
+    def _reasons(
+        self, answer: str, chunks: Sequence[RetrievedChunk], extra_context: str = ""
+    ) -> list[str]:
         reasons: list[str] = []
         retrieved = {(c.doc_id, c.clause_no) for c in chunks}
 
@@ -62,10 +71,13 @@ class FaithfulnessGate:
                 cited += 1
 
         context_numbers = numbers_in(" ".join(c.chunk.text for c in chunks))
+        extra_numbers = numbers_in(extra_context)
         prose = _DOC_ID.sub(" ", _BRACKET.sub(" ", answer))
-        for number in sorted(numbers_in(prose) - context_numbers):
+        stated = numbers_in(prose)
+        for number in sorted(stated - context_numbers - extra_numbers):
             reasons.append(f"number_not_in_context:{number}")
 
-        if cited == 0 and NO_ANSWER_TEXT not in answer and not reasons:
+        from_extra = bool(extra_numbers & stated)  # states a value from the customer data
+        if cited == 0 and not from_extra and NO_ANSWER_TEXT not in answer and not reasons:
             reasons.append("no_citation")
         return reasons

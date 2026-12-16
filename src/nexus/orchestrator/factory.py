@@ -1,5 +1,6 @@
 """Build a ready orchestrator: ingest the policies into memory, wire the default components."""
 
+from nexus.customer.services import CustomerServices, make_customer_services
 from nexus.ingestion.detect import detect_changes
 from nexus.ingestion.pipeline import Components, build_components
 from nexus.models.factory import ModelSet, make_models
@@ -40,6 +41,7 @@ def build_orchestrator(
     models: ModelSet | None = None,
     gate: QualityGate | None = None,
     metrics: Metrics | None = None,
+    customer: CustomerServices | None = None,
 ) -> Orchestrator:
     """Defaults are all in-memory and fake. Pass `parts` to reuse already-ingested components."""
     if parts is None:
@@ -73,5 +75,6 @@ def build_orchestrator(
             gate=gate or FaithfulnessGate(),
             pii_action=settings.pii_action,
             metrics=metrics or Metrics(stats=make_stats_client(settings)),
+            customer=customer or make_customer_services(settings),
         )
     )

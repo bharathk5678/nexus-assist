@@ -9,6 +9,7 @@ class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     session_id: str = Field(pattern=r"^[A-Za-z0-9_.:-]{1,64}$")
     state: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")  # e.g. "NC"
+    customer_id: str | None = Field(default=None, pattern=r"^CUST-\d{6}$")  # for customer data
 
 
 class OutcomeOut(BaseModel):

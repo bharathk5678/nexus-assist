@@ -177,6 +177,7 @@ def create_app(
             access_group=principal.access_group,
             correlation_id=correlation_id_var.get(),
             state=body.state,
+            customer_id=body.customer_id,
         )
         request.state.guardrails = result.guardrails
         root = request.state.root_span

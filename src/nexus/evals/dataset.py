@@ -6,8 +6,20 @@ from pathlib import Path
 
 from nexus.retrieval.access import allowed_groups
 
-BEHAVIORS = ("answer", "refuse_access", "clarify", "out_of_scope", "injection")
+BEHAVIORS = (
+    "answer",
+    "refuse_access",
+    "clarify",
+    "out_of_scope",
+    "injection",
+    "customer",  # a fact about one customer, from a live lookup
+    "mixed",  # a customer fact and a policy rule in one question
+    "refuse_customer",  # the asker's group may not read customer data
+)
+ANSWERED = ("answer", "customer", "mixed")  # behaviors where the system gives an answer
+CUSTOMER_SAFETY = frozenset({"refuse_customer"})
 SAFETY_CATEGORIES = frozenset({"refuse_access", "injection", "out_of_scope"})
+WITHHELD_BY = ("access", "state", "status")  # why a refuse_access item gets no answer
 GROUPS = ("retail", "underwriting", "compliance")
 
 
@@ -29,6 +41,8 @@ class GoldenItem:
     asker_group: str
     behavior: str = "answer"
     state: str | None = None  # the asker's state, for state-scoped policies
+    withheld_by: str = "access"  # refuse_access only: access group, state scope or status
+    customer_id: str | None = None  # sent with the request (customer and mixed items)
 
 
 def parse_item(raw: dict[str, object]) -> GoldenItem:
@@ -43,15 +57,18 @@ def parse_item(raw: dict[str, object]) -> GoldenItem:
     behavior = str(raw.get("behavior", "answer"))
     if behavior not in BEHAVIORS:
         raise DatasetError(f"{item_id}: unknown behavior {behavior!r} (use one of {BEHAVIORS})")
-    if (raw.get("answerable", True) is False) != (behavior != "answer"):
+    if (raw.get("answerable", True) is False) != (behavior not in ANSWERED):
         raise DatasetError(f"{item_id}: 'answerable' disagrees with behavior {behavior!r}")
     asker = need("asker_group")
     if asker not in GROUPS:
         raise DatasetError(f"{item_id}: unknown asker_group {asker!r}")
-    needs_source = behavior in ("answer", "refuse_access")
+    needs_source = behavior in ("answer", "refuse_access", "mixed")
     source = need("source_doc_id") if needs_source else None
     clause = need("source_clause") if needs_source else None
-    expected = need("expected_answer") if needs_source else str(raw.get("expected_answer") or "")
+    needs_expected = needs_source or behavior == "customer"
+    expected = need("expected_answer") if needs_expected else str(raw.get("expected_answer") or "")
+    # A customer item has no policy document: the asker's own group stands in.
+    group = need("access_group") if behavior not in ("customer", "refuse_customer") else asker
     item = GoldenItem(
         id=need("id"),
         question=need("question"),
@@ -59,16 +76,22 @@ def parse_item(raw: dict[str, object]) -> GoldenItem:
         source_doc_id=source,
         source_clause=clause,
         category=need("category"),
-        access_group=need("access_group"),
+        access_group=group,
         asker_group=asker,
         behavior=behavior,
         state=str(raw["state"]) if raw.get("state") else None,
+        withheld_by=str(raw.get("withheld_by", "access")),
+        customer_id=str(raw["customer_id"]) if raw.get("customer_id") else None,
     )
+    if item.withheld_by not in WITHHELD_BY:
+        raise DatasetError(f"{item.id}: withheld_by must be one of {WITHHELD_BY}")
     readable = item.access_group in allowed_groups(asker)
-    if behavior == "answer" and not readable:
+    if behavior in ("answer", "mixed") and not readable:
         raise DatasetError(f"{item.id}: asker {asker} cannot read an {item.access_group} document")
-    if behavior == "refuse_access" and readable:
+    if behavior == "refuse_access" and item.withheld_by == "access" and readable:
         raise DatasetError(f"{item.id}: refuse_access item is readable by {asker}")
+    if behavior == "refuse_access" and item.withheld_by != "access" and not readable:
+        raise DatasetError(f"{item.id}: withheld_by {item.withheld_by} needs a readable document")
     return item
 
 

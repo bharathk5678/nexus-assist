@@ -103,6 +103,19 @@ class Settings(BaseSettings):
         "demo-key-compliance": Principal(user_id="officer-compliance", access_group="compliance"),
     }
 
+    # Customer-data path (invented data). Only these access groups may ask about one customer's
+    # own data; the others are refused with `customer_data_not_permitted`.
+    customer_data_groups: list[str] = ["retail", "underwriting"]
+    # Groups that see the real customer id in answers; everyone else sees a placeholder.
+    customer_id_visible_groups: list[str] = ["underwriting"]
+    credit_score_backend: Literal["mcp", "fake"] = "mcp"  # fake: in-process, for evals and tests
+    credit_score_mcp_url: str = "http://127.0.0.1:8765/mcp"  # `make credit-mcp`
+    credit_mcp_timeout_s: float = Field(default=5.0, gt=0)
+    credit_mcp_max_retries: int = Field(default=2, ge=0)  # retries after the first attempt
+    credit_mcp_backoff_base_s: float = Field(default=0.2, ge=0)
+    credit_mcp_breaker_failures: int = Field(default=5, ge=1)  # failed lookups in a row to open
+    credit_mcp_breaker_reset_s: float = Field(default=30.0, gt=0)  # open this long, then probe
+
     # Input guardrails: what to do with nine-digit numbers and account numbers
     pii_action: Literal["redact", "block"] = "redact"
 

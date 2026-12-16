@@ -3,6 +3,7 @@
 import operator
 from typing import Annotated, Literal, TypedDict
 
+from nexus.customer.models import CreditScore, DataKind, Pipeline
 from nexus.guardrails.models import Outcome
 from nexus.ingestion.interfaces import Vector
 from nexus.orchestrator.usage import Usage
@@ -23,12 +24,23 @@ class PipelineState(TypedDict, total=False):
     access_group: str
     state: str | None  # the asker's state, for state-scoped policies; None: national only
     correlation_id: str
+    customer_id: str | None  # sent with the request, or found in the question by classify_question
 
     # guard
     text: str  # the question after redaction; everything downstream uses this
     guardrails: tuple[Outcome, ...]
     personal: bool  # an identifier was redacted: the cache is skipped both ways
     refusal_reason: str | None
+
+    # classify_question, credit_score_lookup: the customer-data path. Nothing here is ever put in a
+    # span, a log line or the cache. `text` is masked from classify_question on.
+    pipeline: Pipeline  # policy (the default) or customer
+    mixed: bool  # a customer question that also needs policy clauses
+    data_kind: DataKind
+    mask_map: dict[str, str]  # placeholder -> original value
+    customer_context: CreditScore | None
+    customer_block: str  # the masked "Customer data" text in the prompt
+    customer_error: str | None  # code of a failed lookup
 
     # embed, cache_lookup, clarity
     vector: Vector

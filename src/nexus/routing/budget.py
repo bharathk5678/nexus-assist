@@ -22,6 +22,12 @@ SYSTEM_PROMPT = (
     "If the clauses do not answer the question, say so."
 )
 
+CUSTOMER_ADDENDUM = (
+    " When a Customer data section is present, it is a live lookup for the customer in the "
+    "question: state the values exactly as given and never estimate one. Cite policy clauses "
+    "only for policy claims."
+)
+
 HistoryStatus = Literal["none", "kept", "dropped"]
 
 
@@ -60,10 +66,14 @@ def _clause_block(item: RetrievedChunk) -> str:
     return f"[{item.doc_id} {item.clause_no}]{title}\n{item.chunk.text}"
 
 
-def _user_message(question: str, summary: str, chunks: Sequence[RetrievedChunk]) -> str:
+def _user_message(
+    question: str, summary: str, chunks: Sequence[RetrievedChunk], customer: str = ""
+) -> str:
     parts = []
     if summary:
         parts.append(f"Conversation so far:\n{summary}")
+    if customer:
+        parts.append(customer)
     if chunks:
         parts.append("Policy clauses:\n" + "\n\n".join(_clause_block(c) for c in chunks))
     parts.append(f"Question: {question}")
@@ -101,31 +111,34 @@ class ContextAssembler:
         chunks: Sequence[RetrievedChunk],
         history: Sequence[Turn] = (),
         access_group: str = "unknown",
+        customer: str = "",
     ) -> AssembledPrompt:
-        """`chunks` must be ordered best first, as the retriever returns them."""
+        """`chunks` must be ordered best first, as the retriever returns them. `customer` is a
+        ready-made, already masked "Customer data" block; it is always kept."""
+        system = self.system_prompt + (CUSTOMER_ADDENDUM if customer else "")
         with step("routing.budget", access_group=access_group) as span:
             available = self.window - self.answer_reserve
             kept = list(chunks[:1])
 
-            needed = self._count(question, "", kept)
+            needed = self._count(question, "", kept, customer, system)
             if needed > available:
                 span.set_attribute("budget.fits", False)
                 raise BudgetError(needed, available)
 
             summary = self.summarizer.summarize(history) if history else ""
             status: HistoryStatus = "kept" if summary else "none"
-            if summary and self._count(question, summary, kept) > available:
+            if summary and self._count(question, summary, kept, customer, system) > available:
                 summary, status = "", "dropped"
 
             for chunk in chunks[1:]:
-                if self._count(question, summary, [*kept, chunk]) > available:
+                if self._count(question, summary, [*kept, chunk], customer, system) > available:
                     break  # stop here: a lower-ranked chunk never replaces a higher one
                 kept.append(chunk)
 
             record = BudgetRecord(
                 window=self.window,
                 answer_reserve=self.answer_reserve,
-                prompt_tokens=self._count(question, summary, kept),
+                prompt_tokens=self._count(question, summary, kept, customer, system),
                 kept=tuple(c.chunk.chunk_id for c in kept),
                 dropped=tuple(c.chunk.chunk_id for c in chunks[len(kept) :]),
                 history=status,
@@ -136,14 +149,22 @@ class ContextAssembler:
             span.set_attribute("budget.dropped", len(record.dropped))
             span.set_attribute("budget.history", status)
             return AssembledPrompt(
-                self.system_prompt,
-                _user_message(question, summary, kept),
+                system,
+                _user_message(question, summary, kept, customer),
                 tuple(kept),
                 record,
             )
 
-    def _count(self, question: str, summary: str, chunks: Sequence[RetrievedChunk]) -> int:
+    def _count(
+        self,
+        question: str,
+        summary: str,
+        chunks: Sequence[RetrievedChunk],
+        customer: str = "",
+        system: str | None = None,
+    ) -> int:
         """Count the whole rendered prompt, so labels and separators are included."""
+        system = self.system_prompt if system is None else system
         return self.tokenizer.count(
-            f"{self.system_prompt}\n\n{_user_message(question, summary, chunks)}"
+            f"{system}\n\n{_user_message(question, summary, chunks, customer)}"
         )

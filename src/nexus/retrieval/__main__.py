@@ -9,7 +9,9 @@ from collections.abc import Sequence
 from nexus.ingestion.detect import detect_changes
 from nexus.ingestion.models import Chunk
 from nexus.ingestion.pipeline import build_components
+from nexus.ingestion.scope import MetadataFilter
 from nexus.models import make_models
+from nexus.orchestrator.nodes import today
 from nexus.retrieval.reranker import CrossEncoderReranker, Reranker, make_reranker
 from nexus.retrieval.retriever import HybridRetriever
 from nexus.settings import get_settings, policy_folders
@@ -72,7 +74,8 @@ def main() -> int:
     for q in questions:
         if not q.get("answerable", True):
             continue
-        results = retriever.retrieve(q["question"], q["asker_group"])
+        where = MetadataFilter(state=q.get("state"), as_of=settings.as_of_date or today())
+        results = retriever.retrieve(q["question"], q["asker_group"], where=where)
         found = q["source_doc_id"] in {r.doc_id for r in results}
         exact = (q["source_doc_id"], q["source_clause"]) in {
             (r.doc_id, r.clause_no) for r in results
