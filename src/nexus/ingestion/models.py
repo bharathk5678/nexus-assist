@@ -25,6 +25,8 @@ class ParsedDoc:
     access_group: str
     effective_date: str
     sections: tuple[Section, ...]
+    status: str = "active"  # active or superseded
+    state_scope: tuple[str, ...] = ()  # empty: national; otherwise the states it applies to
 
     @property
     def clause_count(self) -> int:
@@ -55,6 +57,9 @@ class Chunk:
     parent_id: str
     clause_no: str
     text: str
+    effective_date: str = ""
+    status: str = "active"
+    state_scope: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

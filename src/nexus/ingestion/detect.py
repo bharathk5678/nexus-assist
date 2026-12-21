@@ -4,13 +4,15 @@ from pathlib import Path
 
 from nexus.ingestion.models import Job
 from nexus.ingestion.parser import clean, parse_front_matter
+from nexus.ingestion.source import SOURCE_SUFFIXES, read_policy_text
 from nexus.observability.tracing import step
 
 
 def detect_changes(folder: Path) -> list[Job]:
-    with step("ingest.detect", files=len(list(folder.glob("*.md")))):
+    paths = sorted(p for p in folder.iterdir() if p.suffix.lower() in SOURCE_SUFFIXES)
+    with step("ingest.detect", files=len(paths)):
         jobs = []
-        for path in sorted(folder.glob("*.md")):
-            front, _ = parse_front_matter(clean(path.read_text(encoding="utf-8")))
+        for path in paths:
+            front, _ = parse_front_matter(clean(read_policy_text(path)))
             jobs.append(Job(front["doc_id"], int(front["version"]), path))
         return jobs

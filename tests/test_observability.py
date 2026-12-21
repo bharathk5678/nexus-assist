@@ -24,7 +24,17 @@ TWO_PART = {
     "session_id": "s2",
 }
 NODES_NORMAL = [
-    *("guard", "embed", "cache_lookup", "clarity", "retrieve", "rerank", "budget", "route"),
+    *(
+        "guard",
+        "classify_question",
+        "embed",
+        "cache_lookup",
+        "clarity",
+        "retrieve",
+        "rerank",
+        "budget",
+        "route",
+    ),
     *("generate", "quality_gate", "respond", "cache_store"),
 ]
 

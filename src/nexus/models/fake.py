@@ -12,6 +12,7 @@ from nexus.ingestion.text import tokenize
 from nexus.models.interface import NO_ANSWER_TEXT, Completion
 
 _BLOCK = re.compile(r"^\[([A-Z]{2}-\d{3}) (\d+(?:\.\d+)*)\][^\n]*\n(.*)$", re.DOTALL)
+_CUSTOMER_LINE = re.compile(r"- Credit score for (\S+): (\d+) \(as of ([\d-]+)\)")
 _STOP = frozenset({"a", "an", "the", "is", "are", "of", "to", "for", "and", "or", "in", "what"})
 
 # A question with a second part ("... and how old ...", "... and does it cost ...").
@@ -38,6 +39,14 @@ def parse_context(user: str) -> tuple[str, list[Clause]]:
     return question.strip(), clauses
 
 
+def customer_sentence(user: str) -> str:
+    """The sentence stating the looked-up score, or "" when the prompt has no customer data."""
+    match = _CUSTOMER_LINE.search(user)
+    if not match:
+        return ""
+    return f"The credit score on file for {match[1]} is {match[2]} (as of {match[3]})."
+
+
 def _overlap(question: str, clause: Clause) -> float:
     q = {t for t in tokenize(question) if t not in _STOP}
     c = set(tokenize(clause.text))
@@ -62,7 +71,8 @@ class FakeStrongModel:
     def generate(self, system: str, user: str, max_tokens: int) -> Completion:
         question, clauses = parse_context(user)
         best = best_clauses(question, clauses, 2)
-        text = " ".join(_quote(c) for c in best) if best else NO_ANSWER_TEXT
+        parts = [customer_sentence(user), *(_quote(c) for c in best)]
+        text = " ".join(p for p in parts if p) or NO_ANSWER_TEXT
         return Completion(text, self.name)
 
 
@@ -78,9 +88,10 @@ class FakeSmallModel:
     def generate(self, system: str, user: str, max_tokens: int) -> Completion:
         question, clauses = parse_context(user)
         best = best_clauses(question, clauses, 1)
+        known = customer_sentence(user)
         if not best:
-            return Completion(NO_ANSWER_TEXT, self.name)
-        text = _quote(best[0])
+            return Completion(known or NO_ANSWER_TEXT, self.name)
+        text = f"{known} {_quote(best[0])}".strip()
         if any(p.search(question) for p in self._patterns):
             top = best[0]
             text += f" The second limit is {_absent_number(user)} [{top.doc_id} {top.clause_no}]."

@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from nexus.ingestion.models import Chunk, DeadLetter, Hit, Job, Parent
+from nexus.ingestion.scope import MetadataFilter
 
 Vector = list[float]
 
@@ -19,7 +20,11 @@ class VectorIndex(Protocol):
     def delete_doc(self, doc_id: str, keep_version: int | None = None) -> None: ...
     def count(self, doc_id: str | None = None) -> int: ...
     def search(
-        self, vector: Vector, k: int, access_groups: frozenset[str] | None = None
+        self,
+        vector: Vector,
+        k: int,
+        access_groups: frozenset[str] | None = None,
+        where: MetadataFilter | None = None,
     ) -> list[Hit]: ...
 
 
@@ -28,7 +33,11 @@ class KeywordIndex(Protocol):
     def delete_doc(self, doc_id: str, keep_version: int | None = None) -> None: ...
     def count(self, doc_id: str | None = None) -> int: ...
     def search(
-        self, query: str, k: int, access_groups: frozenset[str] | None = None
+        self,
+        query: str,
+        k: int,
+        access_groups: frozenset[str] | None = None,
+        where: MetadataFilter | None = None,
     ) -> list[Hit]: ...
 
 

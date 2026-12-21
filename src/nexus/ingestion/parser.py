@@ -8,6 +8,7 @@ from nexus.ingestion.models import Clause, ParsedDoc, Section
 _FRONT = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _SECTION = re.compile(r"^##\s+(\d+)\.\s+(.*)$")
 _CLAUSE = re.compile(r"^(\d+)\.(\d+)\s+(.*)$")
+STATUSES = frozenset({"active", "superseded"})
 _REQUIRED = {"doc_id", "title", "version", "access_group", "effective_date"}
 
 
@@ -36,7 +37,22 @@ def parse_front_matter(text: str) -> tuple[dict[str, str], str]:
         raise ParseError(f"front matter missing {sorted(missing)}")
     if not front["version"].isdigit():
         raise ParseError("version must be an integer")
+    status = front.get("status", "active")
+    if status not in STATUSES:
+        raise ParseError(f"status must be one of {sorted(STATUSES)}, not {status!r}")
+    parse_state_scope(front.get("state_scope", "national"))
     return front, text[match.end() :]
+
+
+def parse_state_scope(value: str) -> tuple[str, ...]:
+    """'national' (or blank) means every state; otherwise a comma list of two-letter codes."""
+    if value.strip().lower() in ("", "national"):
+        return ()
+    states = tuple(p.strip() for p in value.split(","))
+    bad = [s for s in states if not re.fullmatch(r"[A-Z]{2}", s)]
+    if bad:
+        raise ParseError(f"state_scope has invalid state codes {bad}")
+    return states
 
 
 def parse(text: str) -> ParsedDoc:
@@ -67,4 +83,6 @@ def parse(text: str) -> ParsedDoc:
         access_group=front["access_group"],
         effective_date=front["effective_date"],
         sections=sections,
+        status=front.get("status", "active"),
+        state_scope=parse_state_scope(front.get("state_scope", "national")),
     )
